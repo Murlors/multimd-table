@@ -6,8 +6,30 @@
     <meta name="text-scale" content="scale" />
     <meta
       name="description"
-      content="Try MultiMarkdown tables with merged cells, captions and multiline content. Preview, inspect and write them back, entirely in your browser."
+      content="Merged cells, multiline rows, captions, and canonical write-back for remark, marked, markdown-it, MDX, Cloudflare Workers, and Python."
     />
+    <link rel="canonical" href="https://murlors.github.io/multimd-table/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://murlors.github.io/multimd-table/" />
+    <meta property="og:title" content="Playground · multimd-table" />
+    <meta
+      property="og:description"
+      content="Merged cells, multiline rows, captions, and canonical write-back for JS, Cloudflare Workers, and Python."
+    />
+    <meta property="og:image" content="https://murlors.github.io/multimd-table/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="MultiMarkdown table syntax with colspan and rowspan rendered side by side in the multimd-table Playground"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Playground · multimd-table" />
+    <meta
+      name="twitter:description"
+      content="Merged cells, multiline rows, captions, and canonical write-back for JS, Cloudflare Workers, and Python."
+    />
+    <meta name="twitter:image" content="https://murlors.github.io/multimd-table/og-image.png" />
     <meta name="color-scheme" content="light dark" />
     <meta
       http-equiv="Content-Security-Policy"
@@ -89,10 +111,7 @@
         <section class="intro" aria-labelledby="page-title">
           <div>
             <h1 id="page-title">MultiMarkdown tables</h1>
-            <p>
-              Test row spans, column spans, grouped bodies, captions, and canonical write-back in
-              your browser.
-            </p>
+            <p>Merged cells, multiline rows, and write-back for JS, Workers, and Python.</p>
           </div>
           <button id="share" class="button" type="button">
             <svg class="icon-idle" aria-hidden="true"><use href="#icon-share" /></svg>
@@ -227,7 +246,8 @@
             <p id="source-hint">
               The model reads the leading table. Preview includes the rest of your Markdown.
             </p>
-            <p id="notice" class="notice" role="status" aria-live="polite"></p>
+            <p id="notice" class="notice" role="alert"></p>
+            <span id="live-feedback" class="sr-only" role="status" aria-live="polite"></span>
           </div>
           <span id="parse-status" class="parse-status" role="status" aria-live="polite"
             >Loading…</span
@@ -261,9 +281,41 @@
             ></label
           >
         </fieldset>
+        <section class="install-bar" aria-label="Install">
+          <div class="install-controls">
+            <div class="install-tabs" role="radiogroup" aria-label="Package ecosystem">
+              <button
+                type="button"
+                role="radio"
+                aria-checked="true"
+                data-cmd="bun add multimd-table"
+              >
+                JS / TS</button
+              ><button
+                type="button"
+                role="radio"
+                aria-checked="false"
+                data-cmd="pip install multimd-table"
+              >
+                Python
+              </button>
+            </div>
+            <button
+              id="copy-install"
+              class="install-cmd"
+              type="button"
+              aria-label="Copy install command"
+            >
+              <code id="install-command">bun add multimd-table</code>
+              <svg class="icon-idle" aria-hidden="true"><use href="#icon-copy" /></svg>
+              <svg class="icon-done" aria-hidden="true"><use href="#icon-check" /></svg>
+            </button>
+          </div>
+          <p class="ecosystem-list">remark · marked · markdown-it · MDX · Workers · Python</p>
+        </section>
       </main>
       <footer>
-        <span>Runs in your browser. Your Markdown isn’t uploaded.</span>
+        <span>Runs in your browser. Preview uses markdown-it.</span>
         <div class="footer-links">
           <a
             class="footer-docs"
@@ -276,7 +328,13 @@
             href="https://www.npmjs.com/package/multimd-table/v/0.5.0"
             target="_blank"
             rel="noopener noreferrer"
-            >multimd-table 0.5.0 · rendered with markdown-it</a
+            >npm 0.5.0</a
+          >
+          <a
+            href="https://pypi.org/project/multimd-table/0.5.0/"
+            target="_blank"
+            rel="noopener noreferrer"
+            >PyPI 0.5.0</a
           >
         </div>
       </footer>

@@ -20,10 +20,14 @@ const written = element<HTMLPreElement>("written");
 const status = element("parse-status");
 const summary = element("summary");
 const notice = element("notice");
+const liveFeedback = element("live-feedback");
 const shareButton = element<HTMLButtonElement>("share");
 const copySourceButton = element<HTMLButtonElement>("copy-source");
 const copyOutput = element<HTMLButtonElement>("copy-output");
 const apply = element<HTMLButtonElement>("apply-written");
+const copyInstallButton = element<HTMLButtonElement>("copy-install");
+const installCommand = element("install-command");
+const installTabs = [...document.querySelectorAll<HTMLButtonElement>(".install-tabs [role=radio]")];
 const themeToggle = element<HTMLButtonElement>("theme-toggle");
 const colorSchemeMeta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
 const darkMedia = window.matchMedia("(prefers-color-scheme: dark)");
@@ -71,25 +75,33 @@ function setNotice(text: string, kind: "info" | "error" = "info") {
   else delete notice.dataset.kind;
 }
 
+function announce(text: string) {
+  liveFeedback.textContent = "";
+  queueMicrotask(() => {
+    liveFeedback.textContent = text;
+  });
+}
+
 function setStatus(text: string, kind = "ready") {
   status.textContent = text;
   status.dataset.kind = kind;
 }
 
-function flashCopied(button: HTMLButtonElement, doneLabel: string) {
-  const label = button.querySelector<HTMLElement>(".button-label");
-  if (!label) return;
-  const original = button.dataset.label ?? label.textContent ?? "";
-  button.dataset.label = original;
+function flashCopied(button: HTMLButtonElement, doneLabel?: string) {
+  const label = doneLabel ? button.querySelector<HTMLElement>(".button-label") : null;
+  const original = label ? (button.dataset.label ?? label.textContent ?? "") : "";
+  if (label) {
+    button.dataset.label = original;
+    label.textContent = doneLabel!;
+  }
   const previous = copyTimers.get(button);
   if (previous) clearTimeout(previous);
   button.dataset.copied = "true";
-  label.textContent = doneLabel;
   copyTimers.set(
     button,
     setTimeout(() => {
       delete button.dataset.copied;
-      label.textContent = original;
+      if (label) label.textContent = original;
       copyTimers.delete(button);
     }, 1800),
   );
@@ -223,12 +235,13 @@ async function copy(
   text: string,
   confirmation: string,
   button: HTMLButtonElement,
-  doneLabel: string,
+  doneLabel?: string,
 ) {
   try {
     await navigator.clipboard.writeText(text);
-    setNotice(confirmation);
+    setNotice("");
     flashCopied(button, doneLabel);
+    announce(confirmation);
   } catch {
     setNotice("Clipboard access is unavailable. Select and copy the text manually.", "error");
   }
@@ -313,6 +326,21 @@ shareButton.addEventListener("click", async () => {
   }
 });
 themeToggle.addEventListener("click", toggleTheme);
+copyInstallButton.addEventListener(
+  "click",
+  () =>
+    void copy(
+      installCommand.textContent ?? "bun add multimd-table",
+      "Install command copied.",
+      copyInstallButton,
+    ),
+);
+for (const tab of installTabs) {
+  tab.addEventListener("click", () => {
+    for (const item of installTabs) item.setAttribute("aria-checked", String(item === tab));
+    installCommand.textContent = tab.dataset.cmd ?? "bun add multimd-table";
+  });
+}
 window.addEventListener("storage", (event) => {
   if (event.key === THEME_KEY || event.key === null) applyTheme(readStoredTheme());
 });

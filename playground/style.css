@@ -361,7 +361,8 @@ h1 {
   color: var(--muted);
   font-size: var(--text-base);
   margin: 0;
-  max-width: 62ch;
+  max-width: 78ch;
+  text-wrap: pretty;
 }
 
 .button {
@@ -385,11 +386,13 @@ h1 {
 }
 
 .button[data-copied="true"],
-.text-button[data-copied="true"] {
+.text-button[data-copied="true"],
+.install-cmd[data-copied="true"] {
   color: var(--accent);
 }
 
-.button[data-copied="true"] {
+.button[data-copied="true"],
+.install-cmd[data-copied="true"] {
   border-color: var(--accent);
 }
 
@@ -758,9 +761,89 @@ code {
   font-size: 0.94em;
 }
 
+.install-bar {
+  margin-top: 1.125rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+}
+
+.install-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.install-tabs {
+  display: inline-flex;
+  padding: 0.1875rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.install-tabs [role="radio"] {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  padding: 0.25rem 0.625rem;
+  border-radius: calc(var(--radius-sm) - 0.125rem);
+  white-space: nowrap;
+}
+
+.install-tabs [role="radio"][aria-checked="true"] {
+  background: var(--soft);
+  color: var(--ink);
+}
+
+.install-tabs [role="radio"]:hover {
+  color: var(--ink);
+}
+
+.install-cmd {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.125rem;
+  padding: 0.3125rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+
+.install-cmd:hover {
+  background: var(--soft);
+  border-color: var(--line-strong);
+}
+
+.install-cmd svg {
+  width: 0.9375rem;
+  height: 0.9375rem;
+  color: var(--muted);
+}
+
+.install-cmd[data-copied="true"] svg {
+  color: var(--accent);
+}
+
+.ecosystem-list {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
 footer {
-  padding: 1.25rem 0 1.5rem;
-  margin-top: 1.25rem;
+  padding: 1rem 0 1.5rem;
+  margin-top: 1rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -896,8 +979,14 @@ footer a {
   .button,
   .icon-button,
   .panel,
+  .install-tabs,
+  .install-cmd,
   select {
     border-color: ButtonText;
+  }
+
+  .install-tabs [role="radio"][aria-checked="true"] {
+    outline: 1px solid Highlight;
   }
 
   [role="tab"][aria-selected="true"] {
