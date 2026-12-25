@@ -19,7 +19,10 @@ jobs:
           cache: true
           run-install: |
             args: ["--frozen-lockfile"]
+      - run: sudo apt-get update && sudo apt-get install -y binaryen
       - run: rustup target add wasm32-unknown-unknown
+      - run: cargo fmt --manifest-path crates/core/Cargo.toml --check
+      - run: cargo clippy --locked --manifest-path crates/core/Cargo.toml --all-targets -- -D warnings
       - run: vp run verify
       - run: bun tooling/export-contracts.ts
       - uses: actions/upload-artifact@v4
@@ -76,6 +79,7 @@ jobs:
           cache: true
           run-install: |
             args: ["--frozen-lockfile"]
+      - run: sudo apt-get update && sudo apt-get install -y binaryen
       - run: rustup target add wasm32-unknown-unknown
       - run: vp run bench --quick --out .performance/ci
       - uses: actions/upload-artifact@v4

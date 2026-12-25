@@ -23,4 +23,6 @@ export function createCore(
   },
 ): Binding;
 
+export const defaults: Readonly<Required<Options>>;
+export function flags(options: Required<Options>): number;
 export function expandSection(section: Section): (ExpandedCell | null)[][];

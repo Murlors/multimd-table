@@ -1,5 +1,6 @@
 const alignments = [null, "left", "center", "right"];
 const TABLE_FORMAT = 1;
+const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 // decode 不使用 stream，每次调用独立；严格解码失败后仍可安全复用。
 const utf16 = new TextDecoder("utf-16le", { fatal: true, ignoreBOM: true });
 
@@ -50,6 +51,7 @@ export class Reader {
     for (let i = 0; i < bounds.length; i++) bounds[i] = this.number() | 0;
     return bounds;
   }
+
   range() {
     return { start: this.number(), end: this.number() };
   }
@@ -77,53 +79,80 @@ export class Reader {
         contentRange,
       };
     }
-    const sections = Array(this.number());
-    for (let s = 0; s < sections.length; s++) {
-      const kind = this.number() ? "body" : "head",
-        range = this.range(),
-        rows = Array(this.number());
-      for (let r = 0; r < rows.length; r++) {
-        const range = this.range(),
-          cells = Array(this.number());
-        for (let c = 0; c < cells.length; c++) {
-          const column = this.number(),
-            colspan = this.number(),
-            rowspan = this.number(),
-            block = !!this.number();
-          const range = this.range(),
-            count = this.number();
+    // 热循环内把 view/offset 提升到局部寄存器，减少字段读写且兼容任意对齐。
+    const view = this.view;
+    let offset = this.offset;
+    const sectionCount = view.getUint32(offset, true);
+    offset += 4;
+    const sections = Array(sectionCount);
+    for (let s = 0; s < sectionCount; s++) {
+      const kind = view.getUint32(offset, true) ? "body" : "head",
+        sStart = view.getUint32(offset + 4, true),
+        sEnd = view.getUint32(offset + 8, true),
+        rowCount = view.getUint32(offset + 12, true);
+      offset += 16;
+      const rows = Array(rowCount);
+      for (let r = 0; r < rowCount; r++) {
+        const rStart = view.getUint32(offset, true),
+          rEnd = view.getUint32(offset + 4, true),
+          cellCount = view.getUint32(offset + 8, true);
+        offset += 12;
+        const cells = Array(cellCount);
+        for (let c = 0; c < cellCount; c++) {
+          const column = view.getUint32(offset, true),
+            colspan = view.getUint32(offset + 4, true),
+            rowspan = view.getUint32(offset + 8, true),
+            block = !!view.getUint32(offset + 12, true),
+            cStart = view.getUint32(offset + 16, true),
+            cEnd = view.getUint32(offset + 20, true),
+            count = view.getUint32(offset + 24, true);
+          offset += 28;
           let segments, value;
           if (count === 1) {
-            const segment = this.range();
-            segments = [segment];
-            value = slice(segment.start, segment.end);
+            const pStart = view.getUint32(offset, true),
+              pEnd = view.getUint32(offset + 4, true);
+            offset += 8;
+            segments = [{ start: pStart, end: pEnd }];
+            value = slice(pStart, pEnd);
           } else {
             segments = Array(count);
             value = "";
             for (let part = 0; part < count; part++) {
-              const segment = this.range();
-              segments[part] = segment;
+              const pStart = view.getUint32(offset, true),
+                pEnd = view.getUint32(offset + 4, true);
+              offset += 8;
+              segments[part] = { start: pStart, end: pEnd };
               if (part) value += "\n";
-              value += slice(segment.start, segment.end);
+              value += slice(pStart, pEnd);
             }
           }
+          const col = columns[column];
           cells[c] = {
             column,
             colspan,
             rowspan,
-            align: columns[column]?.align ?? null,
-            wrap: columns[column]?.wrap ?? false,
+            align: col ? col.align : null,
+            wrap: col ? col.wrap : false,
             block,
-            range,
+            range: { start: cStart, end: cEnd },
             segments,
             value,
           };
         }
-        rows[r] = { range, cells };
+        rows[r] = { range: { start: rStart, end: rEnd }, cells };
       }
-      sections[s] = { kind, range, rows };
+      sections[s] = { kind, range: { start: sStart, end: sEnd }, rows };
     }
-    return { type: "multimdTable", columns, caption, sections, range: this.range() };
+    const tStart = view.getUint32(offset, true),
+      tEnd = view.getUint32(offset + 4, true);
+    this.offset = offset + 8;
+    return {
+      type: "multimdTable",
+      columns,
+      caption,
+      sections,
+      range: { start: tStart, end: tEnd },
+    };
   }
 
   writeResult() {
@@ -139,33 +168,57 @@ export class Reader {
   }
 }
 
+const checkNumber = (n) => {
+  if (!Number.isInteger(n) || n < 0 || n > 0xffffffff)
+    throw new RangeError("Invalid or out-of-range writer number");
+  return n;
+};
+const checkString = (value) => {
+  if (typeof value !== "string")
+    throw new RangeError("Cell and caption values must be Markdown strings");
+  return value;
+};
+
 /** Writer 输入协议对缺省值与显式 null 分别编码；数值不能静默截断。 */
 export function encodeWrite(table) {
-  let bytes = new Uint8Array(1024),
-    view = new DataView(bytes.buffer),
-    offset = 0;
-  const reserve = (n) => {
-    if (offset + n <= bytes.length) return;
-    const next = new Uint8Array(Math.max(bytes.length * 2, offset + n));
-    next.set(bytes);
-    bytes = next;
-    view = new DataView(bytes.buffer);
-  };
+  // 先精确计算总字节数，一次性分配缓冲，避免动态扩容与尾部二次拷贝。
+  let size = 4 + table.columns.length * 8 + 4;
+  for (const section of table.sections) {
+    size += 8;
+    for (const row of section.rows) {
+      size += 4;
+      for (const cell of row.cells) {
+        size += 20 + checkString(cell.value).length * 2;
+      }
+    }
+  }
+  size += 4;
+  if (table.caption) {
+    size += 12 + checkString(table.caption.value).length * 2;
+    if (table.caption.id !== undefined && table.caption.id !== null)
+      size += 4 + checkString(table.caption.id).length * 2;
+  }
+
+  const bytes = new Uint8Array(size);
+  const view = new DataView(bytes.buffer);
+  const u16 = littleEndian ? new Uint16Array(bytes.buffer) : null;
+  let offset = 0;
   const number = (n) => {
-    if (!Number.isInteger(n) || n < 0 || n > 0xffffffff)
-      throw new RangeError("Invalid or out-of-range writer number");
-    reserve(4);
-    view.setUint32(offset, n, true);
+    view.setUint32(offset, checkNumber(n), true);
     offset += 4;
   };
   const text = (value) => {
-    if (typeof value !== "string")
-      throw new RangeError("Cell and caption values must be Markdown strings");
-    number(value.length);
-    reserve(value.length * 2);
-    for (let i = 0; i < value.length; i++) {
-      view.setUint16(offset, value.charCodeAt(i), true);
-      offset += 2;
+    const length = value.length;
+    number(length);
+    if (u16) {
+      const base = offset >>> 1;
+      for (let i = 0; i < length; i++) u16[base + i] = value.charCodeAt(i);
+      offset += length * 2;
+    } else {
+      for (let i = 0; i < length; i++) {
+        view.setUint16(offset, value.charCodeAt(i), true);
+        offset += 2;
+      }
     }
   };
   number(table.columns.length);
@@ -177,7 +230,8 @@ export function encodeWrite(table) {
   }
   number(table.sections.length);
   for (const section of table.sections) {
-    if (!["head", "body"].includes(section.kind)) throw new RangeError("Invalid section kind");
+    if (section.kind !== "head" && section.kind !== "body")
+      throw new RangeError("Invalid section kind");
     number(section.kind === "head" ? 0 : 1);
     number(section.rows.length);
     for (const row of section.rows) {
@@ -197,8 +251,9 @@ export function encodeWrite(table) {
     text(caption.value);
     number(caption.id === undefined ? 0 : caption.id === null ? 1 : 2);
     if (caption.id !== undefined && caption.id !== null) text(caption.id);
-    if (!["top", "bottom"].includes(caption.side)) throw new RangeError("Invalid caption side");
+    if (caption.side !== "top" && caption.side !== "bottom")
+      throw new RangeError("Invalid caption side");
     number(caption.side === "bottom" ? 1 : 0);
   }
-  return bytes.slice(0, offset);
+  return bytes;
 }

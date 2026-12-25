@@ -29,6 +29,16 @@ test("scanner allocates lazily, disposes idempotently and leaves returned models
   expect(model).toEqual(copy);
   expect(() => scanner.push("x|y", 8)).toThrow("disposed");
   expect(() => scanner.finish()).toThrow("disposed");
+
+  // 支持 Symbol.dispose / using 语法自动释放且与 dispose() 幂等。
+  {
+    using scoped = new TableScanner();
+    scoped.push("A|B", 0);
+    scoped.push("-|-", 4);
+    expect(runtime.activeScanners()).toBe(1);
+    expect(scoped.finish()).not.toBeNull();
+  }
+  expect(runtime.activeScanners()).toBe(0);
 });
 
 test("scanner preserves safe host offsets, gaps, duplicate positions and snapshot independence", () => {
@@ -131,5 +141,31 @@ test("all hosts release their own scanners on success, failed lookahead and exce
     TableScanner.prototype.push = push;
     protectedScanner.dispose();
   }
+  expect(runtime.activeScanners()).toBe(0);
+});
+
+test("reusable WASM scratch buffer handles empty, short and large inputs without growth", () => {
+  const scanner = new TableScanner();
+  try {
+    expect(scanner.push("A|B", 0)).toBe(true);
+    expect(scanner.push("-|-", 4)).toBe(true);
+    expect(scanner.push("x|y", 8)).toBe(true);
+    expect(scanner.push("", 12)).toBe(true);
+    expect(scanner.push("p|q", 13)).toBe(true);
+    expect(scanner.finish()!.sections).toHaveLength(3);
+  } finally {
+    scanner.dispose();
+  }
+  const large = "A|B\n-|-\n" + "x".repeat(6000) + "|tail";
+  expect(runtime.parseTable(large)!.sections[1]!.rows[0]!.cells[0]!.value).toHaveLength(6000);
+  const warmMemory = runtime.memoryBytes();
+  for (let i = 0; i < 200; i++) {
+    using shortScanner = new TableScanner();
+    shortScanner.push("A|B", 0);
+    shortScanner.push("-|-", 4);
+    shortScanner.push(`row-${i}|value`, 8);
+    expect(shortScanner.finish()!.sections[1]!.rows).toHaveLength(1);
+  }
+  expect(runtime.memoryBytes()).toBe(warmMemory);
   expect(runtime.activeScanners()).toBe(0);
 });

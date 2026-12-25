@@ -10,7 +10,8 @@ export async function loadWasm(url: URL): Promise<WebAssembly.Instance> {
     if (comma < 0 || !url.href.slice(0, comma).endsWith(";base64"))
       throw new TypeError("Expected a Base64 WebAssembly data URL");
     const binary = atob(url.href.slice(comma + 1));
-    const bytes = Uint8Array.from(binary, (value) => value.charCodeAt(0));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
     return (await WebAssembly.instantiate(bytes)).instance;
   }
   const response = await fetch(url);

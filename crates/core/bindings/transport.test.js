@@ -2,6 +2,7 @@ import { expect, test } from "vite-plus/test";
 import { Buffer } from "node:buffer";
 import { Reader } from "./wire.mjs";
 import { createCore } from "./wasm.mjs";
+import { createProfiler } from "./profile.mjs";
 
 const words = (...values) => {
   const bytes = new Uint8Array(values.length * 4);
@@ -135,7 +136,9 @@ function binding(response, options) {
     mm_profile_write_new: () => 99,
     mm_profile_write_free: (pointer) => freed.push(["model", pointer]),
   };
-  return { core: createCore({ exports }, options), freed, memory, exports };
+  const instance = { exports };
+  const core = createCore(instance, options);
+  return { core, profiler: createProfiler(instance, core, options), freed, memory, exports };
 }
 
 test("input transport writes exact little-endian UTF-16 including empty input and isolated surrogates", () => {
@@ -250,8 +253,8 @@ test("input copy failure releases the input without acquiring a response", () =>
 });
 
 test("diagnostic responses remain borrowed until the probe releases model and input in order", () => {
-  const { core, freed } = binding(Buffer.concat([words(0), text("result")]));
-  const probe = core.profileWrite({ columns: [], sections: [] });
+  const { profiler, freed } = binding(Buffer.concat([words(0), text("result")]));
+  const probe = profiler.profileWrite({ columns: [], sections: [] });
   try {
     expect(probe.stages.decode()).toBe("result");
     expect(probe.stages.decode()).toBe("result");

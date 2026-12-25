@@ -13,8 +13,13 @@ export type {
   ExpandedCell,
 } from "./types.js";
 
+// 在启用 ESNext.Disposable / Node 类型的消费者中自动暴露 [Symbol.dispose]，同时兼容纯 ES2022 lib。
+type ScannerDisposable = SymbolConstructor extends { readonly dispose: infer S extends symbol }
+  ? { [K in S]: () => void }
+  : unknown;
+
 /** 增量扫描器；finish 返回独立快照，使用结束后须释放所持有的 Rust 内存。 */
-export interface TableScanner {
+export type TableScanner = {
   readonly options: Required<Options>;
   readonly accepted: boolean;
   readonly committed: boolean;
@@ -24,7 +29,7 @@ export interface TableScanner {
   finish(): import("./types.js").Table | null;
   /** 幂等释放；释放后不能继续 push 或 finish，已有快照不受影响。 */
   dispose(): void;
-}
+} & ScannerDisposable;
 
 export const TableScanner: {
   new (options?: Options): TableScanner;

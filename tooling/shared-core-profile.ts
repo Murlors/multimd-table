@@ -7,6 +7,7 @@ import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { fixtures } from "./performance/corpus.ts";
 import { median } from "./performance/report.ts";
+import { defaults, flags } from "../packages/js/src/internal/wasm.mjs";
 
 const args = process.argv.slice(2);
 const writer = args.includes("--writer");
@@ -43,7 +44,9 @@ const fingerprints = () =>
     ].map((path) => [path, createHash("sha256").update(readFileSync(path)).digest("hex")]),
   );
 if (args[0] === "--worker") {
-  const { core } = await import(pathToFileURL(resolve(root, "crates/core/bindings/node.mjs")).href);
+  const { profiler } = await import(
+    pathToFileURL(resolve(root, "crates/core/bindings/node.mjs")).href
+  );
   const { parseTable } = await import(
     pathToFileURL(resolve(root, "packages/js/dist/core.js")).href
   );
@@ -55,7 +58,9 @@ if (args[0] === "--worker") {
   const publicCall = writer
     ? () => stringifyTable(table)
     : () => parseTable(fixture.source, fixture.options);
-  const probe = writer ? core.profileWrite(table) : core.profile(fixture.source, fixture.options);
+  const probe = writer
+    ? profiler.profileWrite(table)
+    : profiler.profile(fixture.source, fixture.options);
   assert.deepEqual(probe.stages.full(), publicCall());
   const operations: Record<string, () => unknown> = { publicCall, ...probe.stages };
   const samples: Record<string, number[]> = {};
@@ -108,18 +113,7 @@ if (args[0] === "--worker") {
         const input = resolve(root, `.performance/shared-core/profile-${id}.utf16`);
         mkdirSync(resolve(root, ".performance/shared-core"), { recursive: true });
         writeFileSync(input, Buffer.from(fixture.source, "utf16le"));
-        const bits = [false, false, false, true, true].reduce(
-          (n, fallback, i) =>
-            n |
-            ((fixture.options[
-              ["multiline", "rowspan", "headerless", "multibody", "autolabel"][
-                i
-              ] as keyof typeof fixture.options
-            ] ?? fallback)
-              ? 1 << i
-              : 0),
-          0,
-        );
+        const bits = flags({ ...defaults, ...fixture.options });
         child = spawnSync(nativePath, [input, String(bits)], {
           cwd: root,
           encoding: "utf8",
