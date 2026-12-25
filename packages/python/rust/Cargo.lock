@@ -20,7 +20,7 @@ version = "0.1.0"
 
 [[package]]
 name = "multimd-table-python"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "multimd-table-core",
  "pyo3",

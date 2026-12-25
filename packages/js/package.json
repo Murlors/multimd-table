@@ -1,6 +1,6 @@
 {
   "name": "multimd-table",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Parse, render and write MultiMarkdown tables with merged cells, structured data and Markdown ecosystem adapters",
   "keywords": [
     "colspan",
