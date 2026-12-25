@@ -112,16 +112,20 @@ test("baseline: seeded Unicode, whitespace and long delimiter runs (seed 0x51a7)
   }
 });
 
-for (const fixture of fixtures) {
-  test(`baseline corpus: ${fixture.id}`, () => {
+test("baseline: corpus fixtures preserve section rows and source ranges", () => {
+  for (const fixture of fixtures) {
     const table = parseTable(fixture.source, fixture.options);
-    assert.deepEqual(table?.sections.map((section) => section.rows.length) ?? null, fixture.rows);
+    assert.deepEqual(
+      table?.sections.map((section) => section.rows.length) ?? null,
+      fixture.rows,
+      fixture.id,
+    );
     if (table) {
-      assert.equal(table.range.end, fixture.source.length);
+      assert.equal(table.range.end, fixture.source.length, fixture.id);
       sourceContract(fixture.source, table);
     }
-  });
-}
+  }
+});
 
 test("baseline: seeded malformed documents preserve ranges and scanner snapshots (seed 0xc0ffee)", () => {
   const next = random(0xc0ffee);

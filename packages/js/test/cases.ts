@@ -1,7 +1,17 @@
 import type { Options } from "../src/core.js";
 
-/** 手写语法用例及 HTML 契约；预期结果不依赖其他表格插件。 */
-export const syntaxCases: { name: string; source: string; html: string; options?: Options }[] = [
+export interface AdapterCase {
+  name: string;
+  source: string;
+  html: string;
+  options?: Options;
+}
+
+/**
+ * 手写语法用例及 HTML 契约；预期结果不依赖其他表格插件。
+ * 与 `optionCases` 共同作为 `contracts/core-contracts.json` 的冻结输入，禁止改动既有条目。
+ */
+export const syntaxCases: AdapterCase[] = [
   {
     name: "unfinished header and body continuations retain inline rows",
     source: "Item|Qty|\\\n---|---|\nCup|2|\\\nPlate|4|\\",
@@ -133,3 +143,130 @@ export function optionCases(options: Required<Options>) {
     },
   ];
 }
+
+/** 补齐上游 MultiMarkdown 5 / markdown-it-multimd-table 规范与 issue 边界的高信号用例。 */
+export const upstreamCases: AdapterCase[] = [
+  {
+    name: "pipe-bearing bottom caption takes precedence over a table row",
+    source: "A|B\n-|-\n1|2\n[ | | ]",
+    html: '<table><caption id="" style="caption-side: bottom"> | | </caption><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>',
+  },
+  {
+    name: "a second separator row after the delimiter is ordinary table data",
+    source: "A|B\n:---|---:\n---|---:\n1|2",
+    html: '<table><thead><tr><th style="text-align:left">A</th><th style="text-align:right">B</th></tr></thead><tbody><tr><td style="text-align:left">---</td><td style="text-align:right">---:</td></tr><tr><td style="text-align:left">1</td><td style="text-align:right">2</td></tr></tbody></table>',
+  },
+  {
+    name: "multi-backtick code spans and literal backtick cells",
+    source: "Code|Literal\n-|-\n`` ` ``|\\`\n``(`)``|``\n`(```)`|```",
+    html: "<table><thead><tr><th>Code</th><th>Literal</th></tr></thead><tbody><tr><td><code>`</code></td><td>`</td></tr><tr><td><code>(`)</code></td><td>``</td></tr><tr><td><code>(```)</code></td><td>```</td></tr></tbody></table>",
+  },
+  {
+    name: "multiline cells support blank-line paragraphs, nested lists and code blocks",
+    source: [
+      "Block|Notes|",
+      "---|---|",
+      "intro|one|\\",
+      "- top|two|\\",
+      "  - nested| |\\",
+      " |three|",
+      "```js| |\\",
+      "x + 1|four|\\",
+      "```| |",
+      "    code|five|\\",
+      "        more|six|",
+    ].join("\n"),
+    options: { multiline: true },
+    html:
+      "<table><thead><tr><th>Block</th><th>Notes</th></tr></thead><tbody>" +
+      "<tr><td><p>intro</p><ul><li>top<ul><li>nested</li></ul></li></ul></td><td><p>one\ntwo</p><p>three</p></td></tr>" +
+      '<tr><td><pre><code class="language-js">x + 1\n</code></pre></td><td><p>four</p></td></tr>' +
+      "<tr><td><pre><code>code\n    more\n</code></pre></td><td><p>five\nsix</p></td></tr>" +
+      "</tbody></table>",
+  },
+];
+
+const defaults: Required<Options> = {
+  multiline: false,
+  rowspan: false,
+  headerless: false,
+  multibody: true,
+  autolabel: true,
+};
+
+const optionMatrix: [string, number, Partial<Options>[]][] = [
+  // Fixture 0 仅受 autolabel × rowspan × multibody 影响（8 组）。
+  [
+    "stock",
+    0,
+    [false, true].flatMap((autolabel) =>
+      [false, true].flatMap((rowspan) =>
+        [false, true].map((multibody) => ({ autolabel, rowspan, multibody })),
+      ),
+    ),
+  ],
+  // Fixture 1 仅受 headerless × rowspan 影响（4 组）。
+  [
+    "headerless",
+    1,
+    [false, true].flatMap((headerless) =>
+      [false, true].map((rowspan) => ({ headerless, rowspan })),
+    ),
+  ],
+  // Fixture 2 仅受 multiline 影响（2 组）。
+  ["multiline", 2, [{ multiline: false }, { multiline: true }]],
+];
+
+const combinedSource = "--|--\na|one|\\\nb|two|\n^^|three|\\\n |four|\n\nc|five\n[Summary]";
+
+/** 去重后的有效选项组合及五开关联动用例。 */
+export const effectiveOptionCases: AdapterCase[] = [
+  ...optionMatrix.flatMap(([group, index, variants]) =>
+    variants.map((partial) => {
+      const options = { ...defaults, ...partial };
+      const label = Object.entries(partial)
+        .map(([key, value]) => `${key}=${value}`)
+        .join(", ");
+      return { name: `options ${group} (${label})`, ...optionCases(options)[index]!, options };
+    }),
+  ),
+  // 五项开关同表联动：headerless + multiline + 多行格内 rowspan + multibody + 底部 autolabel。
+  {
+    name: "options combined (all features active with bottom autolabel disabled)",
+    source: combinedSource,
+    options: {
+      headerless: true,
+      multiline: true,
+      rowspan: true,
+      multibody: true,
+      autolabel: false,
+    },
+    html:
+      '<table><caption style="caption-side: bottom">Summary</caption>' +
+      '<tbody><tr><td rowspan="2"><p>a\nb</p></td><td><p>one\ntwo</p></td></tr>' +
+      "<tr><td><p>three\nfour</p></td></tr></tbody>" +
+      "<tbody><tr><td>c</td><td>five</td></tr></tbody></table>",
+  },
+  {
+    name: "options combined (multiline without rowspan or multibody)",
+    source: combinedSource,
+    options: {
+      headerless: true,
+      multiline: true,
+      rowspan: false,
+      multibody: false,
+      autolabel: true,
+    },
+    html:
+      "<table><tbody><tr><td><p>a\nb</p></td><td><p>one\ntwo</p></td></tr>" +
+      "<tr><td><p>^^</p></td><td><p>three\nfour</p></td></tr></tbody></table>" +
+      "<p>c|five\n[Summary]</p>",
+  },
+];
+
+/** 三个 JS 适配器与 Python 适配器共用的无冗余 HTML 契约集。 */
+export const adapterCases: AdapterCase[] = [
+  ...syntaxCases,
+  ...upstreamCases,
+  ...effectiveOptionCases,
+];

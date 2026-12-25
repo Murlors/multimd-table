@@ -9,6 +9,7 @@ import type { Node } from "unist";
 import remarkGfm from "remark-gfm";
 import remarkMultimdTable from "../src/remark.js";
 import type { Table } from "../src/core.js";
+import { astNodes } from "./helpers.js";
 
 // @types/mdx 2 读取全局 JSX；测试实际采用 React 19 的 JSX runtime，按对应类型绑定。
 declare global {
@@ -41,12 +42,6 @@ function textContent(node: HtmlNode): string {
 }
 function attribute(node: HtmlElement, name: string): string | undefined {
   return node.attrs.find((attribute) => attribute.name === name)?.value;
-}
-function astNodes(node: AstNode, type: string): AstNode[] {
-  return [
-    ...(node.type === type ? [node] : []),
-    ...(node.children || []).flatMap((child) => astNodes(child, type)),
-  ];
 }
 function render(module: MDXModule, components?: MDXComponents) {
   return parseFragment(renderToStaticMarkup(React.createElement(module.default, { components })));
@@ -102,7 +97,7 @@ test("multiline block cells compile JSX, expressions and GFM lists with source p
   ].join("\r\n");
   const processor = createProcessor({ remarkPlugins });
   const tree = processor.parse(source);
-  const table = astNodes(tree, "multimdTable")[0]!;
+  const table = astNodes(tree as AstNode, "multimdTable")[0]!;
   const cell = table.model!.sections[1]!.rows[0]!.cells[0]!;
   expect(cell.block).toBe(true);
   expect(cell.segments.map(({ start, end }) => source.slice(start, end)).join("\n")).toBe(
