@@ -11,7 +11,7 @@ import remarkMultimdTable from "../src/remark.js";
 import type { Table } from "../src/core.js";
 import { astNodes } from "./helpers.js";
 
-// @types/mdx 2 读取全局 JSX；测试实际采用 React 19 的 JSX runtime，按对应类型绑定。
+// @types/mdx 2 reads the global JSX namespace; tests use React 19's JSX runtime and bind its types accordingly.
 declare global {
   namespace JSX {
     type ElementType = ReactJSX.ElementType;
@@ -47,7 +47,7 @@ function render(module: MDXModule, components?: MDXComponents) {
   return parseFragment(renderToStaticMarkup(React.createElement(module.default, { components })));
 }
 
-// 仅求值本文件内固定、可信的测试源码；插件接入不改变 MDX 的执行边界。
+// Evaluates only fixed, trusted test fixtures in this file; attaching the plugin does not alter MDX's execution boundary.
 async function renderMdx(source: string, components?: MDXComponents) {
   return render(await evaluate(source, { ...runtime, remarkPlugins }), components);
 }

@@ -65,7 +65,7 @@ if (args[0] === "--worker") {
   const operations: Record<string, () => unknown> = { publicCall, ...probe.stages };
   const samples: Record<string, number[]> = {};
   let sink: unknown;
-  // 交替顺序降低固定先后造成的温度/JIT 偏差；组件测量不可直接当作可加总的百分比。
+  // Alternate stage order to reduce thermal/JIT bias from fixed sequencing; component timings are not directly additive percentages.
   for (let pass = 0; pass < 3; pass++) {
     const entries = Object.entries(operations);
     for (const [name, operation] of pass % 2 ? entries.reverse() : entries) {

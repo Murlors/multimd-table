@@ -13,16 +13,16 @@ interface FailedHeaders {
 interface LexingFrame {
   failedHeaders: WeakMap<Token[], FailedHeaders>;
   startHint?: { length: number; from: number; failed: FailedHeaders };
-  /** 同一 blockTokens 帧内已确认没有后续表格的后缀长度上界。 */
+  /** Upper bound on suffix lengths within this blockTokens frame already proven to contain no later table. */
   noStartFromLength?: number;
 }
 
-/** 保留宿主块级语法的起始边界；四空格表头仍由核心分隔行规则判断。 */
+/** Preserve host block-syntax boundaries; 4-space indented headers are still decided by the core separator rules. */
 function startsHostBlock(value: string, lexer: TokenizerThis["lexer"], continued = false): boolean {
   const rules = lexer.options.tokenizer!.rules.block;
   const line = value + "\n";
   return (
-    // 显式多行续行中的 Tab 属于块单元格；其他 Tab 首部交给宿主代码语法。
+    // Tabs on explicit multiline continuations belong to block cells; other leading tabs yield to host code blocks.
     (!continued && /^ *\t/.test(value)) ||
     rules.fences.test(line) ||
     rules.heading.test(line) ||
@@ -34,7 +34,7 @@ function startsHostBlock(value: string, lexer: TokenizerThis["lexer"], continued
   );
 }
 
-/** 每条候选行只向前扫描一次，不把失败的管道文本逐行当作新表格试探。 */
+/** Scan candidate lines forward at most once instead of retrying every line of failed pipe text as a new table. */
 function nextTableStart(
   TableScanner: ScannerCtor,
   source: string,
@@ -42,7 +42,7 @@ function nextTableStart(
   lexer: TokenizerThis["lexer"],
   from = 0,
 ): number | undefined {
-  // Marked 传入的是当前源文去掉首字符的后缀；首行不是完整物理行。
+  // Marked passes the source suffix after dropping the first character, so the first line is not a full physical line.
   let offset = source.indexOf("\n");
   if (offset < 0) return;
   offset = Math.max(offset + 1, from);
@@ -72,7 +72,7 @@ function nextTableStart(
           hasLines = false;
         }
         if (!hasLines) {
-          // 空 scanner 拒绝后状态不变，可跨非表格行复用，避免每行重建原生状态。
+          // An empty scanner stays clean after rejecting a line, so reuse it across non-table lines instead of reallocating native state.
           scanner ||= new TableScanner(options);
           start = offset;
           hasLines = scanner.push(value, offset);
@@ -88,7 +88,7 @@ function nextTableStart(
   }
 }
 
-/** 块单元格共享文档引用定义；嵌套解析结束后恢复外层 lexer 的状态。 */
+/** Block cells share document reference definitions; restore the outer lexer state after nested lexing. */
 function blockContents(value: string, lexer: TokenizerThis["lexer"]): Token[] {
   const previous = { ...lexer.state };
   try {
@@ -99,7 +99,7 @@ function blockContents(value: string, lexer: TokenizerThis["lexer"]): Token[] {
   }
 }
 
-/** 为默认运行时与 workerd 条件导出生成同一套 Marked 扩展实现。 */
+/** Create the shared Marked extension implementation for the default runtime and workerd entry points. */
 export function createMarkedPlugin(
   TableScanner: ScannerCtor,
 ): (options?: Options) => MarkedExtension {
@@ -108,8 +108,8 @@ export function createMarkedPlugin(
     const scopes = new WeakMap<TokenizerThis["lexer"], { frame: LexingFrame }>();
 
     /**
-     * 失败扫描归属于一次 blockTokens 调用，而非可被多个引用分段复用的 tokens。
-     * 首次进入扩展时外层调用已经开始；之后透明保留宿主方法、this 和全部参数。
+     * Failed scans belong to a single blockTokens call rather than a tokens array reused across blockquote segments.
+     * The outer call is already active on first entry; subsequent calls transparently preserve the host method, this, and all arguments.
      */
     function lexingFrame(lexer: TokenizerThis["lexer"]): LexingFrame {
       let scope = scopes.get(lexer);
@@ -117,7 +117,7 @@ export function createMarkedPlugin(
         scope = { frame: { failedHeaders: new WeakMap() } };
         scopes.set(lexer, scope);
         const currentScope = scope;
-        // oxlint-disable-next-line typescript/unbound-method -- 保存原方法，包装器通过 Reflect.apply 传回实际 lexer。
+        // oxlint-disable-next-line typescript/unbound-method -- Save the original method; the wrapper forwards the active lexer via Reflect.apply.
         const blockTokens = lexer.blockTokens;
         lexer.blockTokens = function (
           this: TokenizerThis["lexer"],
@@ -142,7 +142,7 @@ export function createMarkedPlugin(
           childTokens: ["cellTokens", "captionTokens"],
           start(source) {
             const frame = lexingFrame(this.lexer);
-            // 普通段落可能连一行候选表头都没有，仍须复用整段查找的否定结果。
+            // Plain paragraphs may lack even a single candidate header; still reuse the negative scan result across the suffix.
             if (frame.noStartFromLength !== undefined && source.length <= frame.noStartFromLength)
               return;
             const hint = frame.startHint;
@@ -154,7 +154,7 @@ export function createMarkedPlugin(
             const start = nextTableStart(TableScanner, source, settings, this.lexer, active?.from);
             if (start === undefined)
               frame.noStartFromLength = Math.max(frame.noStartFromLength ?? 0, source.length);
-            // 同一失败段后的寻找结果也只扫描一次，list 中的逐行 text 可直接复用。
+            // Scan past a failed run at most once so per-line text tokens in lists can reuse the result.
             if (active)
               active.failed.nextStartLength = start === undefined ? null : source.length - start;
             return start;
@@ -190,7 +190,7 @@ export function createMarkedPlugin(
                 previousContinued = !!settings.multiline && value.endsWith("\\");
                 if (!scanner.committed) {
                   failedLengths.push(source.length - offset);
-                  // 原生 text 不消费行末换行；space 回调仍在同一个已否定的候选段内。
+                  // Built-in text does not consume the trailing newline, so the following space callback stays inside the same rejected run.
                   if (newline >= 0) failedLengths.push(source.length - end);
                 }
                 scannedEnd = newline < 0 ? end : end + 1;

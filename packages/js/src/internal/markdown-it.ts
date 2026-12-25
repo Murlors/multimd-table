@@ -1,7 +1,7 @@
 import type { MarkdownIt, StateBlock, Token } from "markdown-it";
 import type { Options, Range } from "../core.js";
 
-/** 为默认运行时与 workerd 条件导出生成同一套 markdown-it 插件实现。 */
+/** Create the shared markdown-it plugin implementation for the default runtime and workerd entry points. */
 export function createMarkdownItPlugin(
   TableScanner: typeof import("../core.js").TableScanner,
 ): (md: MarkdownIt, options?: Options) => void {
@@ -27,7 +27,7 @@ export function createMarkdownItPlugin(
       for (let pos = begin; pos < begin + state.tShift[line]!; pos++) {
         if (state.src.charCodeAt(pos) === 9) {
           indent += 4 - ((indent + state.bsCount[line]!) % 4);
-          // 完全属于容器的 Tab 不影响表头；跨越容器边界的 Tab 保留代码缩进语义。
+          // Tabs entirely inside container indentation do not affect headers; tabs crossing into content keep code-indent semantics.
           if (indent > state.blkIndent) return true;
         } else indent++;
       }
@@ -49,7 +49,7 @@ export function createMarkdownItPlugin(
     ): boolean {
       if (startLine + 2 > endLine) return false;
       const first = state.src[state.bMarks[startLine]! + state.tShift[startLine]!];
-      // 只询问代码围栏/HTML 的宿主 owner；列表、标题等仍可作为合法管道表头。
+      // Defer only fenced code and HTML openers to the host; lists, headings, etc. remain valid pipe table headers.
       if (
         (first === "`" || first === "~" || first === "<") &&
         hasTerminator(state, startLine, endLine)
@@ -69,7 +69,7 @@ export function createMarkdownItPlugin(
         let offset = 0;
         let continued = false;
         const parentType = state.parentType;
-        // getLines 处理引用/列表前缀及 Tab；只去掉容器缩进，保留块级单元格的缩进。
+        // getLines handles blockquote/list prefixes and tabs; strip only container indentation while preserving block-cell indentation.
         state.parentType = "table";
         try {
           for (let line = startLine; line < endLine; line++) {
@@ -78,7 +78,7 @@ export function createMarkdownItPlugin(
             const nextContinued = scanner.options.multiline && value.endsWith("\\");
             if (!scanner.committed && !continued && !nextContinued && tabCodeIndent(state, line))
               break;
-            // 提交后的合法管道行属于表格；识别失败时，外层块级语法交回宿主。
+            // Valid pipe lines after commit belong to the table; before commit, yield outer block syntax back to the host.
             if (
               line > startLine &&
               !scanner.committed &&
@@ -104,7 +104,7 @@ export function createMarkdownItPlugin(
               failed?.source === state.src
                 ? failed
                 : { source: state.src, lines: new Set<string>() };
-            // 无分隔行的已扫描段，其后缀同样不能成表；容器修改行标记后须重新识别。
+            // Suffixes of a scanned run without a separator cannot form a table either; re-evaluate if a container changes line markers.
             for (let index = 0; index < lineOffsets.length; index++)
               cache.lines.add(context(state, startLine + index, endLine));
             failures.set(state, cache);
@@ -114,7 +114,7 @@ export function createMarkdownItPlugin(
         if (silent) return true;
         const table = scanner.finish()!;
 
-        // 模型使用去前缀后的 UTF-16 偏移；映射回当前文档的真实行号。
+        // The model uses prefix-stripped UTF-16 offsets; map them back to actual document line numbers.
         const lineAt = (position: number): number => {
           let low = 0;
           let high = lineOffsets.length;
@@ -161,7 +161,7 @@ export function createMarkdownItPlugin(
               if (cell.rowspan > 1) token.attrSet("rowspan", cell.rowspan);
               if (cell.block) {
                 const tokens: Token[] = [];
-                // 共用 env 收集定义；inline 留给宿主 core 阶段统一解析后置引用和插件。
+                // Share env to collect definitions; leave inline parsing to the host core pass for forward references and plugins.
                 state.md.block.parse(cell.value, state.md, state.env, tokens);
                 for (const nested of tokens) {
                   nested.level += state.level;

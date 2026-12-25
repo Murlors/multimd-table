@@ -15,7 +15,7 @@ interface Binding {
   memoryBytes(this: void): number;
 }
 
-/** 私有绑定声明；公共模型的类型不依赖 WebAssembly 或 Node 类型。 */
+/** Private binding declarations; public model types do not depend on WebAssembly or Node types. */
 export function createCore(
   instance: WebAssembly.Instance,
   transport?: {

@@ -24,7 +24,7 @@ function rendererFor(options: Settings): InstanceType<typeof MarkdownIt> {
   return renderer;
 }
 
-/** 模型只读取开头的表格，预览仍按宿主规则渲染整个文档。 */
+/** The model parses only a leading table, while the preview renders the full document via host rules. */
 export function evaluate(source: string, options: Settings): Result {
   if (source.length > inputLimit)
     throw new RangeError("This example is too large. Keep the input under 100,000 characters.");

@@ -1,4 +1,4 @@
-"""供 mypy 对已安装 wheel 检查的独立消费者，不从源码别名导入。"""
+"""Standalone consumer checked by mypy against the installed wheel, without importing from source paths."""
 
 from typing import assert_type
 from multimd_table import (

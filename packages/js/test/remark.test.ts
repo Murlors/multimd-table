@@ -161,7 +161,7 @@ test("GFM footnotes work before/after tables, in inline/block cells and across c
     }
   }
 
-  // 多表共享脚注且复用不泄漏，非表格 GFM 脚注保持原生行为。
+  // Footnotes are shared across tables without leaking across runs; non-table GFM footnotes keep native behavior.
   const sharedTable = "A|B\n-|-\nx[^n]|[target]";
   const shared =
     sharedTable + "\n\nbetween\n\n" + sharedTable + "\n\n[^n]: Note\n\n[target]: /safe";
@@ -270,7 +270,7 @@ test("duplicate, nested and namespaced cell definitions preserve source preceden
   expect(sibling.match(/href="\/first"/g)).toHaveLength(3);
   expect(sibling).not.toContain('href="/second"');
 
-  // 宿主按单元格顺序解释块内容，左格定义优先于右格，不以物理行先后排序。
+  // The host interprets block content in cell order, so left-cell definitions take precedence over right-cell ones regardless of physical line order.
   expect(
     String(p.processSync("A|B\n-|-\n |[r]: /first|\\\n[r]: /second|text|\n\nOutside [r]")),
   ).toContain('<p>Outside <a href="/second">r</a></p>');
@@ -473,7 +473,7 @@ test("accept filter delegates rejected tables to native GFM in one pass and clea
     .use(remarkRehype)
     .use(rehypeStringify);
   const tree = p.parse(source) as any;
-  // 每张候选表只过滤一次，即使带前导缩进也不会在 flowInitial -> flow 重复触发。
+  // Filter each candidate table once; even with leading indentation it must not re-fire across flowInitial -> flow.
   expect(seen).toHaveLength(4);
   expect(seen.map((entry) => entry.accepted)).toEqual([false, false, true, true]);
   expect(astNodes(tree, "table")).toHaveLength(2);

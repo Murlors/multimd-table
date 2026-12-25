@@ -1,4 +1,4 @@
-"""与共享核心一致的模型；所有源范围均为 UTF-16 半开区间。"""
+"""TypedDict models matching the shared core; all source ranges are half-open UTF-16 code-unit intervals."""
 
 from typing import Literal, NotRequired, TypedDict
 

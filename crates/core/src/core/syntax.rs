@@ -1,6 +1,6 @@
 use super::{Caption, Column, Range, Text};
 
-/// ECMAScript WhiteSpace/LineTerminator，不能用 Rust 的 Unicode trim 默认集合替代。
+/// ECMAScript WhiteSpace/LineTerminator; cannot be replaced with Rust's default Unicode trim set.
 #[inline]
 pub fn whitespace(c: u16) -> bool {
     matches!(
@@ -43,7 +43,7 @@ pub fn ascii_eq(s: &[u16], expected: &str) -> bool {
     s.iter().copied().eq(expected.bytes().map(u16::from))
 }
 
-/// 按 CommonMark 四列制表位统计行首缩进宽度。
+/// Count leading indentation width using CommonMark 4-column tab stops.
 pub fn indent_columns(s: &[u16]) -> usize {
     let mut indent = 0;
     for &c in s {
@@ -56,7 +56,7 @@ pub fn indent_columns(s: &[u16]) -> usize {
     indent
 }
 
-/// 按反引号长度记录最后出现位置：1..=4 内联免堆分配，更长退回有序表，免引入 hashbrown/SipHash。
+/// Track the last index of each backtick run length: lengths 1..=4 are stored inline without heap allocation, and longer runs fall back to a sorted table to avoid hashbrown/SipHash.
 pub(crate) struct RunMap {
     inline: [usize; 4],
     extra: Vec<(usize, usize)>,
@@ -139,7 +139,7 @@ impl<'a> CodeSpans<'a> {
                 return next;
             }
             if !self.complete {
-                // 常见行及直接闭合的代码跨度不需要创建索引表。
+                // Common lines and directly closed code spans do not need an index map.
                 self.last
                     .get_or_insert_with(RunMap::default)
                     .insert(next - cursor, cursor);
@@ -151,7 +151,7 @@ impl<'a> CodeSpans<'a> {
     }
 }
 
-/// 直接扫描 UTF-16 单元并写入目标缓冲，避免每行临时分配与宽表溢出复制。
+/// Scan UTF-16 code units directly into the output buffer to avoid per-line temporary allocations and wide-table overflow copies.
 pub(crate) fn scan_bounds_into(s: &[u16], out: &mut Vec<isize>) {
     let start = out.len();
     let mut spans = CodeSpans::new(s);
@@ -185,7 +185,7 @@ pub(crate) fn scan_bounds_into(s: &[u16], out: &mut Vec<isize>) {
     }
 }
 
-/// 直接扫描 UTF-16 单元，保留 JS 索引与非法代理字符，无 UTF-8 往返。
+/// Scan UTF-16 code units directly, preserving JS indices and lone surrogates without UTF-8 round-trips.
 pub fn cell_bounds(s: &[u16]) -> Vec<isize> {
     let mut out = Vec::new();
     scan_bounds_into(s, &mut out);
@@ -231,7 +231,7 @@ pub(crate) fn delimiter(s: &[u16], bounds: &[isize]) -> Option<Vec<Column>> {
     Some(columns)
 }
 
-/// 与 Unicode 小写后仅保留 ASCII `[a-z0-9_]` 完全等价，直接扫描 UTF-16 以免拉入完整小写表。
+/// Equivalent to Unicode lowercasing filtered to ASCII `[a-z0-9_]`; scans UTF-16 directly to avoid pulling in full case-folding tables.
 pub fn label(s: &[u16]) -> Text {
     s.iter()
         .filter_map(|&c| match c {

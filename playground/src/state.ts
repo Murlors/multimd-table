@@ -7,7 +7,7 @@ export interface SharedState {
   options: Settings;
 }
 
-/** 只替换模型覆盖的 UTF-16 范围，保留表格后面的文档与行尾。 */
+/** Replace only the UTF-16 range covered by the table model, preserving trailing content and line endings. */
 export function applyWritten(source: string, result: Result): string {
   if (!result.table || result.written === null) return source;
   return (
@@ -17,7 +17,7 @@ export function applyWritten(source: string, result: Result): string {
   );
 }
 
-/** 分享状态仅放在 URL fragment，不提交给服务端；JSON 保留孤立代理项。 */
+/** Keep shared state strictly in the URL fragment so it is never sent to a server; JSON preserves lone surrogates. */
 export function encodeState(state: SharedState): string {
   const encoded = encodeURIComponent(
     JSON.stringify({ v: 1, source: state.source, options: state.options }),

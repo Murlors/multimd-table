@@ -95,7 +95,7 @@ jobs:
         with:
           name: python-release-contracts
           path: .performance/python
-      # 在宿主上创建输出目录，保留 runner 所有权，避免 Linux 容器创建 root 所有的父目录。
+      # Create the output directory on the host to preserve runner ownership and avoid root-owned parents from the Linux container.
       - run: python -c "from pathlib import Path; Path('.performance/python-release/wheels').mkdir(parents=True)"
       - name: Build Linux wheels (CPython 3.11-3.14)
         if: runner.os == 'Linux'

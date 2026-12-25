@@ -1,4 +1,4 @@
-/** 表格扩展选项；跨行合并、多行内容和无表头模式须显式开启。 */
+/** Table parser options; rowspan, multiline cells, and headerless tables are opt-in. */
 export interface Options {
   multiline?: boolean;
   rowspan?: boolean;
@@ -8,7 +8,7 @@ export interface Options {
 }
 
 export type Alignment = "left" | "center" | "right" | null;
-/** UTF-16 半开区间，可直接用于 JavaScript 字符串切片。 */
+/** Half-open UTF-16 code unit range `[start, end)`, directly usable with `String.prototype.slice`. */
 export interface Range {
   start: number;
   end: number;
@@ -19,12 +19,12 @@ export interface Cell {
   rowspan: number;
   align: Alignment;
   wrap: boolean;
-  /** 未解释的 Markdown；内联和块级语义由宿主处理。 */
+  /** Unparsed Markdown source; inline and block semantics are handled by the host. */
   value: string;
   block: boolean;
-  /** 内容各物理行的位置；以换行符连接对应切片即可还原 value。 */
+  /** Source ranges for each physical content line; joining their slices with `"\n"` reproduces `value`. */
   segments: Range[];
-  /** 首尾物理行的原始单元格边界，包含边缘空白。 */
+  /** Raw cell bounds from the first to last physical line, including surrounding whitespace. */
   range: Range;
 }
 export interface Row {
@@ -56,7 +56,7 @@ export interface ExpandedCell {
   inherited: boolean;
 }
 
-/** 写出模型无需源文位置；宿主先把单元格内容序列化为 Markdown。 */
+/** Writable cell without source positions; the host serializes cell content to Markdown first. */
 export interface WriteCell {
   column: number;
   colspan?: number;
@@ -73,7 +73,7 @@ export interface WriteSection {
 }
 export interface WriteCaption {
   value: string;
-  /** undefined 使用自动标题 ID；null 不生成 ID，读取时须关闭 autolabel。 */
+  /** `undefined` auto-generates a caption ID; `null` omits the ID (requires `autolabel: false` when parsing back). */
   id?: string | null;
   side: "top" | "bottom";
 }

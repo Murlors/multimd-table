@@ -3,7 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import prepareWasm from "../../tooling/prepare-wasm.ts";
 
-// 根测试入口汇总这些项目；包内也可独立验证两种宿主条件。
+// Aggregated by the root test config; also runnable standalone inside this package for both host conditions.
 export const testProjects = ["production", "development"].map((condition) => ({
   root: fileURLToPath(new URL("./", import.meta.url)),
   resolve: { conditions: ["module", "node", condition] },
@@ -44,7 +44,7 @@ export default defineConfig({
     unbundle: true,
     platform: "neutral",
     target: "es2022",
-    // 保留标识符，不引入需要额外发布的运行时命名辅助模块。
+    // Preserve identifiers without emitting extra runtime naming helper modules to publish.
     minify: { mangle: false },
     failOnWarn: true,
     publint: true,
@@ -62,7 +62,7 @@ export default defineConfig({
     hooks: {
       async "build:prepare"() {
         await prepareWasm();
-        // 仓库 README 是唯一来源；npm 包内使用可直接访问的文档链接。
+        // The repository README is the single source of truth; rewrite relative links for the published npm package.
         const readme = await readFile(new URL("../../README.md", import.meta.url), "utf8");
         await writeFile(
           new URL("./README.md", import.meta.url),

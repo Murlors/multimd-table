@@ -1,16 +1,16 @@
-//! 分阶段诊断使用的借用句柄；不参与普通解析、扫描和写回调用。
+//! Borrowed handles for phased diagnostics; unused by normal parsing, scanning, and writing calls.
 
 use crate::core::{self, Options, Scanner};
 use crate::wire::Output;
 use crate::{Buffer, raw_slice, result, writer};
 
-// 模型借用请求缓冲区；释放模型后才能释放或改写请求。
+// The model borrows the request buffer; free the model before freeing or mutating the request.
 pub struct WriteModel(Result<writer::WriteTable<'static>, String>);
 
-/// 解码分阶段诊断用的借用写出模型。
+/// Decode a borrowed writer model for phased diagnostics.
 ///
 /// # Safety
-/// 当 `length > 0` 时，`pointer` 须在 [`mm_profile_write_free`] 之前持续指向至少 `length * 2` 个不可变可读字节。
+/// When `length > 0`, `pointer` must remain valid for at least `length * 2` immutable readable bytes until [`mm_profile_write_free`].
 #[cfg_attr(feature = "c-abi", unsafe(no_mangle))]
 pub unsafe extern "C" fn mm_profile_write_new(
     pointer: *const u16,
@@ -23,19 +23,19 @@ pub unsafe extern "C" fn mm_profile_write_new(
     Box::into_raw(Box::new(WriteModel(model)))
 }
 
-/// 释放诊断写出模型。
+/// Free a diagnostic writer model.
 ///
 /// # Safety
-/// `model` 须为 [`mm_profile_write_new`] 返回且尚未释放的非空唯一所有权指针。
+/// `model` must be a non-null, uniquely owned pointer returned by [`mm_profile_write_new`] and not yet freed.
 #[cfg_attr(feature = "c-abi", unsafe(no_mangle))]
 pub unsafe extern "C" fn mm_profile_write_free(model: *mut WriteModel) {
     unsafe { drop(Box::from_raw(model)) };
 }
 
-/// 仅执行核心写出阶段并返回输出长度。
+/// Run only the core write phase and return the output length.
 ///
 /// # Safety
-/// `model` 须为尚未释放的有效模型指针，且其借用的底层请求缓冲区仍有效。
+/// `model` must be a valid, unfreed model pointer whose borrowed request buffer is still alive.
 #[cfg_attr(feature = "c-abi", unsafe(no_mangle))]
 pub unsafe extern "C" fn mm_profile_write_core(model: *const WriteModel) -> usize {
     match &unsafe { &*model }.0 {
@@ -44,10 +44,10 @@ pub unsafe extern "C" fn mm_profile_write_core(model: *const WriteModel) -> usiz
     }
 }
 
-/// 仅执行借用扫描阶段供分阶段性能探针使用。
+/// Run only the borrowed scan phase for phased performance probes.
 ///
 /// # Safety
-/// 当 `length > 0` 时，`pointer` 须在释放返回扫描器前持续指向 `length` 个不可变且对齐的 `u16`。
+/// When `length > 0`, `pointer` must remain valid for `length` immutable, aligned `u16` values until the returned scanner is freed.
 #[cfg_attr(feature = "c-abi", unsafe(no_mangle))]
 pub unsafe extern "C" fn mm_profile_scan(
     pointer: *const u16,
@@ -58,10 +58,10 @@ pub unsafe extern "C" fn mm_profile_scan(
     Box::into_raw(Box::new(core::scan_table(source, Options(flags))))
 }
 
-/// 仅执行模型物化阶段并返回堆分配模型句柄。
+/// Run only the model materialization phase and return a heap-allocated model handle.
 ///
 /// # Safety
-/// `scanner` 须为尚未释放的有效扫描器指针，且其借用的源缓冲区仍有效。
+/// `scanner` must be a valid, unfreed scanner pointer whose borrowed source buffer is still alive.
 #[cfg_attr(feature = "c-abi", unsafe(no_mangle))]
 pub unsafe extern "C" fn mm_profile_finish(
     scanner: *const Scanner<'static>,
@@ -69,19 +69,19 @@ pub unsafe extern "C" fn mm_profile_finish(
     Box::into_raw(Box::new(unsafe { &*scanner }.finish()))
 }
 
-/// 释放 [`mm_profile_finish`] 返回的模型句柄。
+/// Free a model handle returned by [`mm_profile_finish`].
 ///
 /// # Safety
-/// `table` 须为 [`mm_profile_finish`] 返回且尚未释放的非空唯一所有权指针。
+/// `table` must be a non-null, uniquely owned pointer returned by [`mm_profile_finish`] and not yet freed.
 #[cfg_attr(feature = "c-abi", unsafe(no_mangle))]
 pub unsafe extern "C" fn mm_profile_model_free(table: *mut Option<core::Table>) {
     unsafe { drop(Box::from_raw(table)) };
 }
 
-/// 仅执行紧凑二进制编码阶段。
+/// Run only the compact binary encoding phase.
 ///
 /// # Safety
-/// `table` 须为 [`mm_profile_finish`] 返回且尚未释放的有效指针。
+/// `table` must be a valid, unfreed pointer returned by [`mm_profile_finish`].
 #[cfg_attr(feature = "c-abi", unsafe(no_mangle))]
 pub unsafe extern "C" fn mm_profile_encode(table: *const Option<core::Table>) -> *mut Buffer {
     let mut output = Output::new();

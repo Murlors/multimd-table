@@ -26,7 +26,7 @@ impl Content<'_> {
     }
 }
 
-/// 返回写出用的单元格内容，以及是否走纯借用快速路径（不含可能破坏边界的特殊字符）。
+/// Return the serialized cell content and whether it took the zero-copy borrowed fast path (no boundary-breaking special characters).
 pub(super) fn content<'a>(cell: &'a WriteCell<'_>) -> Result<(Content<'a>, bool), String> {
     if !cell.block && !cell.value.iter().any(|c| matches!(c, 10 | 13)) {
         let value = inline(&cell.value)?;
@@ -50,7 +50,7 @@ pub(super) fn content<'a>(cell: &'a WriteCell<'_>) -> Result<(Content<'a>, bool)
 }
 
 fn inline(value: &[u16]) -> Result<Cow<'_, [u16]>, String> {
-    // 这些字符之外没有 inline 重写或拒绝规则，普通文本可直接借用。
+    // No inline rewrite or rejection rule applies outside these characters, so plain text can be borrowed directly.
     if !value.iter().any(|c| matches!(c, 10 | 60 | 92 | 96 | 124)) {
         return Ok(Cow::Borrowed(value));
     }
@@ -102,7 +102,7 @@ fn inline(value: &[u16]) -> Result<Cow<'_, [u16]>, String> {
                 i += length;
                 if raw && opening {
                     let end = i + raw_html_end(&value[i..], name);
-                    // 与块级代码一致：任何物理行尾的 ECMAScript 空白（含未闭合行尾）回读都会被 trim_end 裁掉。
+                    // Same as fenced/indented code: trailing ECMAScript whitespace on any physical line (including unclosed ends) is trimmed on re-parse.
                     if value[i..end]
                         .split(|&c| c == 10)
                         .any(|line| line.last().is_some_and(|&c| whitespace(c)))

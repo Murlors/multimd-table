@@ -4,7 +4,7 @@ export interface Fixture {
   id: string;
   source: string;
   options: Options;
-  /** 手工约定的分区行数；null 表示整段输入不是表格。 */
+  /** Hand-specified row counts per section; null when the input is not a table. */
   rows: number[] | null;
 }
 
@@ -14,7 +14,7 @@ for (let i = 0; i < 500; i++) {
   richRows.push(`| North ${i} | A | \`a|b\` | [x](/x) |`, `| ^^ | B | left\\|right | ${i} |`);
 }
 
-/** 固定语料独立于 parser/writer 生成；修改样本会改变报告中的语料指纹。 */
+/** Fixed corpus generated independently of the parser and writer; changing fixtures alters the report corpus fingerprint. */
 export const fixtures: Fixture[] = [
   ...[10, 1000, 5000].map((size): Fixture => ({
     id: `plain-${size}`,

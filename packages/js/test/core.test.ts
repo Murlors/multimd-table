@@ -199,7 +199,7 @@ test("inline and multiline cell ranges retain raw padding while segments stay pr
     expect(blockCell.segments[1]!.end).toBeLessThan(blockCell.range.end);
   }
   const bare = "A|B\n-|-\n  left  | right  ";
-  // 无外侧管道时，行尾空白不属于最后一个单元格的边界。
+  // Without outer pipes, trailing line whitespace is excluded from the last cell's bounds.
   expect(
     parseTable(bare)!.sections[1]!.rows[0]!.cells.map(({ range }) =>
       bare.slice(range.start, range.end),
@@ -214,7 +214,7 @@ test("inline and multiline cell ranges retain raw padding while segments stay pr
 
 test("Unicode whitespace, ragged continuations and slash validation preserve source", () => {
   const source = "A|B\n-|-\n\u00a0\u2003x\u202f\ufeff| \t |\n first | second |\\\n last \n";
-  // 无管道续行必须被拒绝且不消费该行。
+  // Continuation lines without pipes must be rejected without consuming the line.
   const scanner = new TableScanner({ multiline: true });
   let offset = 0;
   for (const line of source.split("\n")) {

@@ -69,7 +69,7 @@ fn caption(c: &WriteCaption<'_>) -> Result<Text, String> {
         }
         source.push(93);
     }
-    // 直接复用核心标题解析器校验往返一致性，拒绝括号失配、末尾反斜杠及空格分隔的伪标签。
+    // Reuse the core caption parser to verify round-trip validity, rejecting mismatched brackets, trailing backslashes, and space-separated pseudo-labels.
     let parsed = caption_at(&source, 0, true)
         .ok_or_else(|| invalid("caption Markdown is ambiguous with an explicit label"))?;
     let expected_id = explicit.map_or(automatic.as_slice(), Cow::as_ref);
@@ -185,7 +185,7 @@ fn write_block_row(
         scratch_bounds.clear();
         scan_bounds_into(last_line, scratch_bounds);
         if delimiter(last_line, scratch_bounds).is_some() {
-            // 表头续行末行无尾反斜杠，形似分隔行时会提前提交分隔符；追加空续行保护。
+            // The final header continuation line lacks a trailing backslash and would commit early if it looks like a delimiter row; append an empty continuation line to protect it.
             physical.push(blank_physical_row(slots, row_offset, width, section));
         }
     }

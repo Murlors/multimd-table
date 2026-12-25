@@ -1,4 +1,4 @@
-//! Writer 的固定 Markdown 识别规则；直接返回原文 UTF-16 坐标，不分配中间字符串。
+//! Fixed Markdown recognition rules for the writer; returns UTF-16 source coordinates directly without intermediate string allocations.
 use crate::core::{trim, trim_start, whitespace};
 
 fn letter(c: u16) -> bool {
@@ -21,7 +21,7 @@ pub(super) fn ascii_case_eq(value: &[u16], expected: &[u8]) -> bool {
         })
 }
 
-/// 识别完整标签，保留属性值中的引号、空白及分隔符；不解释 HTML 内容。
+/// Recognize a complete HTML tag, preserving quotes, whitespace, and separators in attribute values without interpreting HTML content.
 pub(super) fn html_tag(s: &[u16]) -> Option<(usize, &[u16])> {
     if s.first() != Some(&60) {
         return None;
@@ -93,7 +93,7 @@ pub(super) fn raw_html_end(s: &[u16], name: &[u16]) -> usize {
         if s.get(start + 1) != Some(&47) || end > s.len() {
             continue;
         }
-        // name 已由 HTML 标签识别器限定为 ASCII；按原始大小写无关地比较。
+        // The HTML tag scanner guarantees `name` is ASCII; compare case-insensitively on raw bytes.
         if !s[start + 2..end]
             .iter()
             .zip(name)
@@ -113,7 +113,7 @@ pub(super) fn autolink_end(s: &[u16]) -> Option<usize> {
     if s.first() != Some(&60) {
         return None;
     }
-    // 两类自动链接都不允许嵌套 '<'；立即停下，避免无效尖括号串反复扫描整段后缀。
+    // Neither autolink form permits nested '<'; stop immediately to avoid rescanning long invalid suffixes.
     let end = 1 + s[1..].iter().position(|&c| matches!(c, 60 | 62))?;
     if s[end] != 62 {
         return None;
@@ -139,7 +139,7 @@ pub(super) fn autolink_end(s: &[u16]) -> Option<usize> {
     (scheme || email).then_some(end + 1)
 }
 
-/// 跳过引用及其后的列表前缀；识别失败时保留对应部分的原始缩进。
+/// Skip blockquote and subsequent list prefixes; preserve original indentation for any unmatched prefix.
 pub(super) fn container_start(s: &[u16]) -> usize {
     let mut end = trim_start(s);
     let mut quote = 0;
@@ -188,7 +188,7 @@ fn block_start(s: &[u16]) -> Option<usize> {
     (start <= 3).then_some(start)
 }
 
-/// 返回提升为块单元格时需转义的标记位置；有序列表转义其句点或右括号。
+/// Return the marker position to escape when promoting a line into a block cell (for ordered lists, its '.' or ')').
 pub(super) fn promotion_escape(s: &[u16]) -> Option<usize> {
     let start = block_start(s)?;
     let s = &s[start..];
@@ -248,7 +248,7 @@ pub(super) fn promotion_rejected(s: &[u16]) -> bool {
         return true;
     }
     let start = if s.get(1) == Some(&47) { 2 } else { 1 };
-    // 对应 ASCII 单词边界；连字符及非 ASCII 字符也会结束块标签名。
+    // Matches an ASCII word boundary; hyphens and non-ASCII characters also terminate block tag names.
     let length = s[start..].iter().take_while(|&&c| word(c)).count();
     let name = &s[start..start + length];
     const BLOCKS: &[&[u8]] = &[

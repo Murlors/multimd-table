@@ -28,7 +28,7 @@ export interface Report {
   measurements: Measurement[];
 }
 
-/** 先取各新进程的批次中位数，再取进程间中位数，避免一次长 GC 主导结果。 */
+/** Take each fresh process's batch median first, then the median across processes, so a single long GC pause cannot skew results. */
 export function median(values: number[]): number {
   assert.ok(
     values.length && values.every((value) => Number.isFinite(value) && value > 0),
@@ -43,7 +43,7 @@ export function milliseconds(measurement: Measurement): number {
   return median(measurement.samples.map(median));
 }
 
-/** 报告来自本地文件；比较前拒绝不完整或不同口径的数据，不把缺项当成零耗时。 */
+/** Reports come from local files; reject incomplete or mismatched runs before comparing rather than treating missing entries as zero. */
 export function validate(report: Report): void {
   assert.equal(report.schema, 1, "Unsupported report schema");
   const { trials, batches, warmupMs, batchMs } = report.config;

@@ -1,7 +1,7 @@
 import { defaults, flags, encodeWrite } from "./wasm.mjs";
 import { Reader } from "./wire.mjs";
 
-/** 仅用于实验诊断，不随 npm 包发布。预装载资源在 dispose 前保持有效。 */
+/** Diagnostic probe only; not shipped in the npm package. Preloaded resources remain valid until dispose(). */
 export function createProfiler(instance, core, { copyUtf16 } = {}) {
   const api = instance.exports;
   const readBuffer = (pointer, decode) => {

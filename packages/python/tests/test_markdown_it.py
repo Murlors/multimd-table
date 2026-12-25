@@ -1,4 +1,4 @@
-"""共享 HTML 契约和宿主边界；只在安装 markdown-it extra 的消费者中运行。"""
+"""Shared HTML contracts and host boundaries; run only in consumers with the markdown-it extra installed."""
 
 from html.parser import HTMLParser
 import json
@@ -149,7 +149,7 @@ class MarkdownItTests(unittest.TestCase):
             def explode(*args):
                 raise RuntimeError("host block parser")
 
-            # 仅嵌套块解析失败，外层文档仍走真实宿主流水线。
+            # Fail only nested block parsing so the outer document still runs through the real host pipeline.
             def block_parse(source, markdown, env, tokens):
                 with patch.object(md.block, "parse", side_effect=explode):
                     return original_parse(source, markdown, env, tokens)

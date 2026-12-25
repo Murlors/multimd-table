@@ -8,8 +8,8 @@ export interface AdapterCase {
 }
 
 /**
- * 手写语法用例及 HTML 契约；预期结果不依赖其他表格插件。
- * 与 `optionCases` 共同作为 `contracts/core-contracts.json` 的冻结输入，禁止改动既有条目。
+ * Hand-authored syntax cases and HTML contracts; expected results do not depend on other table plugins.
+ * Together with `optionCases`, these serve as frozen inputs for `contracts/core-contracts.json`; do not modify existing entries.
  */
 export const syntaxCases: AdapterCase[] = [
   {
@@ -111,7 +111,7 @@ export const syntaxCases: AdapterCase[] = [
   },
 ];
 
-/** 独立表达五个开关的交互结果，用于三个宿主的同一组契约测试。 */
+/** Independently expresses interactions of all five option flags for shared contract tests across all three hosts. */
 export function optionCases(options: Required<Options>) {
   const caption = `<caption${options.autolabel ? ' id="stock"' : ""}><strong>Stock</strong></caption>`;
   const head =
@@ -144,7 +144,7 @@ export function optionCases(options: Required<Options>) {
   ];
 }
 
-/** 补齐上游 MultiMarkdown 5 / markdown-it-multimd-table 规范与 issue 边界的高信号用例。 */
+/** High-signal cases covering upstream MultiMarkdown 5 / markdown-it-multimd-table specs and issue edge cases. */
 export const upstreamCases: AdapterCase[] = [
   {
     name: "pipe-bearing bottom caption takes precedence over a table row",
@@ -195,7 +195,7 @@ const defaults: Required<Options> = {
 };
 
 const optionMatrix: [string, number, Partial<Options>[]][] = [
-  // Fixture 0 仅受 autolabel × rowspan × multibody 影响（8 组）。
+  // Fixture 0 depends only on autolabel × rowspan × multibody (8 combinations).
   [
     "stock",
     0,
@@ -205,7 +205,7 @@ const optionMatrix: [string, number, Partial<Options>[]][] = [
       ),
     ),
   ],
-  // Fixture 1 仅受 headerless × rowspan 影响（4 组）。
+  // Fixture 1 depends only on headerless × rowspan (4 combinations).
   [
     "headerless",
     1,
@@ -213,13 +213,13 @@ const optionMatrix: [string, number, Partial<Options>[]][] = [
       [false, true].map((rowspan) => ({ headerless, rowspan })),
     ),
   ],
-  // Fixture 2 仅受 multiline 影响（2 组）。
+  // Fixture 2 depends only on multiline (2 combinations).
   ["multiline", 2, [{ multiline: false }, { multiline: true }]],
 ];
 
 const combinedSource = "--|--\na|one|\\\nb|two|\n^^|three|\\\n |four|\n\nc|five\n[Summary]";
 
-/** 去重后的有效选项组合及五开关联动用例。 */
+/** Deduplicated effective option combinations and five-flag interaction cases. */
 export const effectiveOptionCases: AdapterCase[] = [
   ...optionMatrix.flatMap(([group, index, variants]) =>
     variants.map((partial) => {
@@ -230,7 +230,7 @@ export const effectiveOptionCases: AdapterCase[] = [
       return { name: `options ${group} (${label})`, ...optionCases(options)[index]!, options };
     }),
   ),
-  // 五项开关同表联动：headerless + multiline + 多行格内 rowspan + multibody + 底部 autolabel。
+  // All five flags active in one table: headerless + multiline + rowspan in multiline cells + multibody + bottom autolabel.
   {
     name: "options combined (all features active with bottom autolabel disabled)",
     source: combinedSource,
@@ -264,7 +264,7 @@ export const effectiveOptionCases: AdapterCase[] = [
   },
 ];
 
-/** 三个 JS 适配器与 Python 适配器共用的无冗余 HTML 契约集。 */
+/** Non-redundant HTML contract suite shared by all three JS adapters and the Python adapter. */
 export const adapterCases: AdapterCase[] = [
   ...syntaxCases,
   ...upstreamCases,

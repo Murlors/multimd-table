@@ -18,14 +18,14 @@ export const flags = (options) =>
   (options.multibody ? 8 : 0) |
   (options.autolabel ? 16 : 0);
 
-/** 绑定只负责 UTF-16/模型搬运；不参与任何表格语法判断。 */
+/** Transport binding for UTF-16 strings and table models only; performs no table syntax parsing. */
 export function createCore(instance, { copyUtf16 } = {}) {
   const api = instance.exports;
   const live = new Set();
   let cachedBuffer = null;
   let cachedU8 = null;
   let cachedU16 = null;
-  // WASM 线性内存只在 memory.grow 时替换底层 ArrayBuffer；复用视图避免逐行创建 DataView。
+  // WASM linear memory replaces its backing ArrayBuffer only on memory.grow; cache views to avoid per-line DataView allocation.
   const memoryViews = () => {
     const buffer = api.memory.buffer;
     if (buffer !== cachedBuffer) {
@@ -137,7 +137,7 @@ export function createCore(instance, { copyUtf16 } = {}) {
       if (!length) {
         result = api.mm_scanner_push(this.state.pointer, 0, 0, start);
       } else {
-        // 每个扫描器复用自带的行缓冲，在 dispose() 时随原生扫描器一并确定性释放。
+        // Reuse a per-scanner line buffer that is deterministically freed alongside the native scanner in dispose().
         if (length > this.state.lineCap) {
           const nextCap = Math.max(length, this.state.lineCap * 2, 128);
           const nextPtr = api.mm_alloc(nextCap);
@@ -162,7 +162,7 @@ export function createCore(instance, { copyUtf16 } = {}) {
       this.configure();
       const parts = this.parts;
       let index = 0;
-      // Rust 只看到连续的表内位置；宿主偏移可以有间隔、乱序或超过 32 位。
+      // Rust sees contiguous table-local positions; host offsets may have gaps, be non-monotonic, or exceed 32 bits.
       const partAt = (position) => {
         if (!parts[index] || position < parts[index].start || parts[index + 1]?.start <= position) {
           let low = 0,
@@ -223,7 +223,7 @@ export function createCore(instance, { copyUtf16 } = {}) {
       }
     }
   }
-  // 支持 TC39 Explicit Resource Management (`using scanner = new TableScanner()`)。
+  // Support TC39 Explicit Resource Management (`using scanner = new TableScanner()`).
   if (typeof Symbol === "function" && typeof Symbol.dispose === "symbol") {
     TableScanner.prototype[Symbol.dispose] = function () {
       this.dispose();
@@ -268,7 +268,7 @@ export function createCore(instance, { copyUtf16 } = {}) {
   };
 }
 
-// 仅展开宿主已有的模型，不执行解析；保留 origin 的 JS 对象身份。
+// Expand an existing host model without reparsing, preserving JS object identity for origin.
 export function expandSection(section) {
   let width = 0;
   for (const row of section.rows) {

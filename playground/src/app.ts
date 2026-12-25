@@ -115,8 +115,8 @@ function updateActions() {
   apply.disabled = pending || result?.written == null;
 }
 
-// 每次结果使用独立的 sandbox 文档，避免复用 iframe 时 srcdoc 导航留下空白预览；
-// 显式透传主题以规避 Safari 下 iframe 不继承父级 color-scheme 覆盖的问题。
+// Use a fresh sandboxed document for each result so reusing the iframe does not leave a blank srcdoc preview;
+// pass the theme explicitly because Safari iframes do not inherit parent color-scheme overrides.
 function updatePreview(html: string) {
   lastHtml = html;
   const frame = preview.cloneNode(false) as HTMLIFrameElement;
@@ -135,13 +135,13 @@ function toggleTheme() {
   const scheme = currentScheme();
   const rendered: "light" | "dark" = scheme === "light dark" ? system : scheme;
   const target: "light" | "dark" = rendered === "dark" ? "light" : "dark";
-  // 切回与当前系统一致时移除存储值，让页面恢复跟随系统主题。
+  // Clear the stored override when matching the system theme so the page follows system changes again.
   const nextStored = target === system ? null : target;
   try {
     if (nextStored) localStorage.setItem(THEME_KEY, nextStored);
     else localStorage.removeItem(THEME_KEY);
   } catch {
-    // 无持久化权限时仍在当前页面生效。
+    // Still apply in the current page when storage persistence is unavailable.
   }
   applyTheme(nextStored);
 }
@@ -264,7 +264,7 @@ try {
       run();
       return;
     }
-    // 只接收最新输入的结果，旧 Worker 响应不能覆盖用户正在编辑的内容。
+    // Accept only the latest revision so stale worker responses never overwrite active edits.
     if (data.id !== revision) return;
     if ("result" in data) show(data.result);
     else fail(data.error);

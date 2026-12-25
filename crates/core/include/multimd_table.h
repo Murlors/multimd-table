@@ -3,9 +3,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* 内部 C ABI，尚无稳定性承诺。输入借用且只在调用期间读取。
- * 输入以 UTF-16 单元计长；返回 UTF-8 JSON，孤立代理字符保持为 \uXXXX。
- * 返回指针/长度在 mm_result_free 前有效，调用方不能自行 free 内部数据。
+/* Internal C ABI with no stability guarantee. Inputs are borrowed for the duration of the call only.
+ * Input lengths are counted in UTF-16 code units; outputs are UTF-8 JSON with lone surrogates escaped as \uXXXX.
+ * Returned pointers and lengths remain valid until mm_result_free; callers must not free internal buffers directly.
  */
 typedef struct MmBuffer MmBuffer;
 MmBuffer *mm_parse_json(const uint16_t *source, size_t length, uint32_t flags);

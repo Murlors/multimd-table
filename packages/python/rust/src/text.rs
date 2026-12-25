@@ -1,6 +1,6 @@
 use pyo3::{exceptions::PyOverflowError, ffi, prelude::*, types::PyBytes};
 
-/// 直接读取 CPython PEP 393 字符缓冲并保留孤立代理项，避免编解码器查找与中间 bytes 拷贝。
+/// Read CPython's PEP 393 character buffer directly while preserving lone surrogates, avoiding codec lookup and intermediate bytes copies.
 pub fn from_python(value: &Bound<'_, pyo3::types::PyString>) -> PyResult<Vec<u16>> {
     let ptr = value.as_ptr();
     unsafe {
@@ -51,7 +51,7 @@ pub fn from_python(value: &Bound<'_, pyo3::types::PyString>) -> PyResult<Vec<u16
     }
 }
 
-/// CPython 直接从 UTF-16 构建 str，避免逐单元格产生 UTF-8 中间字符串。
+/// Build a Python str directly from UTF-16 to avoid intermediate UTF-8 strings per cell.
 pub fn to_python<'py>(py: Python<'py>, units: &[u16]) -> PyResult<Bound<'py, PyAny>> {
     let length = units
         .len()
@@ -63,7 +63,7 @@ pub fn to_python<'py>(py: Python<'py>, units: &[u16]) -> PyResult<Bound<'py, PyA
     } else {
         1
     };
-    // units 在解码期间有效；CPython 复制结果，返回对象不借用 Rust 内存。
+    // units stays valid during decoding; CPython copies the result so the returned str does not borrow Rust memory.
     unsafe {
         Bound::from_owned_ptr_or_err(
             py,

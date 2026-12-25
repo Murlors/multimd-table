@@ -1,4 +1,4 @@
-"""对可选适配入口检查已安装包的类型声明。"""
+"""Verify type declarations of the optional adapter entry point against the installed package."""
 
 from markdown_it import MarkdownIt
 from multimd_table import Options

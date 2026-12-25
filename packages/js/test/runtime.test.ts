@@ -30,7 +30,7 @@ test("scanner allocates lazily, disposes idempotently and leaves returned models
   expect(() => scanner.push("x|y", 8)).toThrow("disposed");
   expect(() => scanner.finish()).toThrow("disposed");
 
-  // 支持 Symbol.dispose / using 语法自动释放且与 dispose() 幂等。
+  // Supports automatic disposal via Symbol.dispose / using and stays idempotent with dispose().
   {
     using scoped = new TableScanner();
     scoped.push("A|B", 0);
@@ -114,7 +114,7 @@ test("all hosts release their own scanners on success, failed lookahead and exce
     (source: string) => new Marked(marked({ multiline: true })).parse(source, { async: false }),
     (source: string) => new MarkdownIt().use(markdownIt, { multiline: true }).render(source),
   ];
-  // oxlint-disable-next-line typescript/unbound-method -- 保存原型方法用于带 this 的生命周期探针。
+  // oxlint-disable-next-line typescript/unbound-method -- Save prototype method for lifecycle probing with an explicit this.
   const push = TableScanner.prototype.push;
   try {
     for (const render of renderers) {

@@ -1,4 +1,4 @@
-"""markdown-it-py 适配；语法归共享核心，容器、行内解析及 renderer 归宿主。"""
+"""markdown-it-py adapter; table syntax belongs to the shared core, while containers, inline parsing, and rendering belong to the host."""
 
 from bisect import bisect_right
 from typing import Unpack
@@ -13,10 +13,10 @@ from .types import Options, Range
 
 
 def multimd_table_plugin(md: MarkdownIt, **options: Unpack[Options]) -> None:
-    """替换 table 规则并保留启用状态；commonmark preset 须显式 enable('table')。"""
+    """Replace the table rule while preserving its enabled state; the commonmark preset requires an explicit enable('table')."""
     settings = options.copy()
     with TableScanner(**settings):
-        pass  # 安装插件时即校验选项，不等到首次遇到表格。
+        pass  # Validate options at plugin installation instead of waiting for the first table.
     failures: WeakKeyDictionary[StateBlock, tuple[str, set[tuple[int, ...]]]] = WeakKeyDictionary()
 
     def context(state: StateBlock, line: int, end: int) -> tuple[int, ...]:
@@ -76,7 +76,7 @@ def multimd_table_plugin(md: MarkdownIt, **options: Unpack[Options]) -> None:
                     if silent and scanner.accepted:
                         return True
                     offsets.append(offset)
-                    # 仅用于内部行号反查；单调上界避免对每行重复执行 UTF-16 编码。
+                    # Used only for internal line-number lookup; a monotonic upper bound avoids re-encoding every line to UTF-16.
                     offset += len(value) + 1 if value.isascii() else len(value) * 2 + 1
                     continued = next_continued
                     if scanner.finished:

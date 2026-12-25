@@ -1,4 +1,4 @@
-"""MultiMarkdown 表格核心 API；模型中的源位置按 UTF-16 单元计数。"""
+"""Core MultiMarkdown table API; source offsets in models are measured in UTF-16 code units."""
 
 from collections.abc import Mapping
 from types import MappingProxyType
@@ -23,7 +23,7 @@ defaults: Mapping[str, bool] = MappingProxyType({
 
 
 def expand_section(section: Section) -> list[list[ExpandedCell | None]]:
-    """展开单个分区的合并单元格；origin 保留输入单元格身份，空洞为 None。"""
+    """Expand merged cells for a single section; origin preserves input cell identity and uncovered holes are None."""
     rows = section["rows"]
     width = 0
     for row in rows:

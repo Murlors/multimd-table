@@ -1,7 +1,7 @@
 use crate::core::*;
 use std::io::Write;
 
-/// 只序列化已验证的核心模型；孤立代理字符写成 JSON 转义，JS 原生解析器可无损还原。
+/// Serialize validated core models only; lone surrogates are emitted as JSON escapes so native JS parsers reconstruct them losslessly.
 struct Json(Vec<u8>);
 impl Json {
     fn raw(&mut self, value: &str) {

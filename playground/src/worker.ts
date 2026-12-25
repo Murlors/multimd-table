@@ -23,5 +23,5 @@ worker.onmessage = ({ data }) => {
     });
   }
 };
-// WASM 在模块导入时异步加载；通知页面后再接收首个解析请求。
+// WASM loads asynchronously on module import; signal readiness before accepting the first parse request.
 worker.postMessage({ ready: true });

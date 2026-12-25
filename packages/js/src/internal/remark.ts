@@ -40,7 +40,7 @@ interface PendingTableNode extends MultimdNode {
 const isEol = (code: number | null) => code === -3 || code === -4 || code === -5;
 const isFencedOpener = (value: string) => /^ {0,3}(?:`{3,}[^`]*|~{3,}.*)$/.test(value);
 
-/** 原生 flow 扩展：只消费经过核心识别器接受的行，失败时交回宿主解析器。 */
+/** Native flow extension: consume only lines accepted by the core scanner and yield back to the host parser on failure. */
 function multimdSyntax(
   core: RemarkCore,
   options: Options,
@@ -51,7 +51,7 @@ function multimdSyntax(
 ): Extension {
   const failedHeaders = new WeakMap<object, Set<number>>();
   const tokenize: Tokenizer = function (effects, ok, nok) {
-    // oxlint-disable-next-line typescript/no-this-alias -- 子 tokenizer 有自己的 this；保留外层宿主上下文。
+    // oxlint-disable-next-line typescript/no-this-alias -- Nested tokenizers bind their own this; preserve the outer host context.
     const context = this;
     initialize(context.parser);
     const source = getSource();
@@ -69,7 +69,7 @@ function multimdSyntax(
         let token: Token;
         return start;
         function start(code: number | null): State | undefined {
-          // 空行仍须交给 scanner 判断分段，但 micromark 禁止创建空 token。
+          // Blank lines must still reach the scanner for section breaks, but micromark forbids empty tokens.
           if (code === null || isEol(code)) return accept("", context.now(), code);
           token = effects.enter("multimdLine");
           return consume(code);
@@ -84,7 +84,7 @@ function multimdSyntax(
         }
         function accept(value: string, point: Point, code: number | null) {
           if (context.parser.lazy[point.line]) return no(code);
-          // 未提交前遇到合法代码围栏起始行时交回宿主 codeFenced，不把 info string 中的 `|` 当作表头。
+          // Yield valid fenced code openers to host codeFenced before commit so `|` in an info string is not treated as a table header.
           if (!scanner.committed && isFencedOpener(value)) return no(code);
           if (!scanner.push(value, point.offset)) return no(code);
           lineStarts.push({ ...point });
@@ -110,8 +110,8 @@ function multimdSyntax(
       return effects.attempt(line, afterLine, fail)(code);
     }
     function afterLine(code: number | null): State | undefined {
-      // document 在 flow 收到下一行之前决定是否识别容器，须提前释放非表格行。
-      // 使用核心边界规则保留表内列表/引用字面值；每个后继物理行只向前扫描一次。
+      // Document tokenization decides containers before flow sees the next line, so release non-table lines upfront.
+      // Use core boundary rules to keep in-table list/blockquote literals; each following physical line is scanned forward once.
       let nextConcrete = scanner.committed;
       if (nextConcrete && source !== undefined) {
         let start = context.now().offset;
@@ -139,7 +139,7 @@ function multimdSyntax(
       if (acceptTable) {
         const raw = source !== undefined ? source.slice(model.range.start, model.range.end) : "";
         if (!acceptTable(model, raw)) {
-          // 缓存首行偏移（含跳过前导缩进后的偏移），避免 flowInitial -> flow 重复扫描后交回宿主。
+          // Cache the first line offset (including after leading indentation) to avoid re-scanning on flowInitial -> flow before yielding to the host.
           if (lineStarts.length) {
             const firstOffset = lineStarts[0]!.offset;
             failed.add(firstOffset);
@@ -158,14 +158,14 @@ function multimdSyntax(
       return ok(code);
     }
     function fail(code: number | null): State | undefined {
-      // 无分隔行的连续管道文本，其后缀也不可能成为表格；避免逐行重复试探整段。
+      // Suffixes of pipe text without a separator cannot start a table either; avoid retrying every line of the run.
       if (!scanner.committed) for (const point of lineStarts) failed.add(point.offset);
       release();
       return nok(code);
     }
   };
   const construct: Construct = { name: "multimdTable", tokenize };
-  // flowInitial 保留四空格表头；flow 允许表格中断已有段落。
+  // flowInitial preserves 4-space indented headers; flow allows tables to interrupt paragraphs.
   return {
     flowInitial: { null: construct, 32: construct, [-2]: construct },
     flow: { null: construct },
@@ -181,7 +181,7 @@ interface ParseState extends References {
   hasTableDefinitions: boolean;
 }
 
-/** 只重试表内新增的定义标识；URL、内容与重复定义优先级仍由原生 AST 决定。 */
+/** Retry only with definition identifiers introduced inside tables; URLs, content, and duplicate precedence stay governed by the native AST. */
 function tableReferenceSeeds(tree: Root): References {
   const outer = { links: new Set<string>(), footnotes: new Set<string>() };
   const inner = { links: new Set<string>(), footnotes: new Set<string>() };
@@ -199,7 +199,7 @@ function tableReferenceSeeds(tree: Root): References {
   };
 }
 
-/** 子解析器共享宿主文档的引用标识；普通链接与 GFM 脚注使用独立命名空间。 */
+/** Share host document reference identifiers with sub-parsers; link definitions and GFM footnotes use separate namespaces. */
 function initializeReferences(references: References) {
   const initialized = new WeakSet<object>();
   return (parser: ParseContext & { gfmFootnotes?: string[] }) => {
@@ -213,17 +213,17 @@ function initializeReferences(references: References) {
   };
 }
 
-/** 单元格是内联语法容器，不能将开头的 '-'、'#' 等误当成块。 */
+/** Cells are inline syntax containers and must not parse leading '-', '#', etc. as block constructs. */
 function inlineSyntax(references: References): Extension {
   const initialize = initializeReferences(references);
   const tokenize: Tokenizer = function (effects, ok) {
-    // 批量内联解析会为每个单元格启动 tokenizer，定义只能注入一次。
+    // Batched inline parsing invokes the tokenizer per cell, so inject definitions only once.
     initialize(this.parser);
     return start;
     function start(code: number | null): State | undefined {
       if (code === null) return ok(code);
       effects.enter("multimdInline");
-      // 每行前缀只用于保留空单元格，且阻止列表等外层块语法抢先解析。
+      // The per-line prefix preserves empty cells and prevents outer block constructs like lists from matching first.
       effects.enter("multimdSentinel");
       effects.consume(code);
       effects.exit("multimdSentinel");
@@ -248,7 +248,7 @@ function inlineSyntax(references: References): Extension {
     }
   };
   return {
-    // 单元格内联内容均为单行，禁用容器与表格规则，避免批量解析时逐格空转 TableScanner。
+    // Inline cell contents are single-line; disable containers and tables to avoid spinning TableScanner on every cell in batch parsing.
     disable: { null: ["list", "blockQuote", "multimdTable"] },
     flowInitial: { null: { tokenize }, 32: { tokenize }, [-2]: { tokenize } },
   };
@@ -259,7 +259,7 @@ function definitionSyntax(references: References): Extension {
     flowInitial: {
       null: {
         tokenize(_effects, _ok, nok) {
-          // flowInitial 可对同一块反复试探，避免定义集合随行数重复膨胀。
+          // flowInitial may probe the same block repeatedly; guard against duplicating definitions on each line.
           initialize(this.parser);
           return nok;
         },
@@ -268,7 +268,7 @@ function definitionSyntax(references: References): Extension {
   };
 }
 
-/** 将核心结果接到 mdast；单元格内容仍采用宿主的 Markdown 扩展。 */
+/** Bridge core table models into mdast while parsing cell contents with the host's Markdown extensions. */
 function multimdFromMarkdown(
   getExtensions: () => {
     syntax: Extension[];
@@ -386,7 +386,7 @@ function hydrate(
       pending.push({ value, segments, children });
       return children;
     }
-    // 同一表的引用集合固定；复用扩展配置，空集合不增加逐行试探的初始化器。
+    // The reference set is fixed per table; reuse extension options and skip the per-line initializer when empty.
     blockOptions ||= {
       extensions:
         references.links.length || references.footnotes.length
@@ -395,7 +395,7 @@ function hydrate(
       mdastExtensions: extensions.mdast,
     };
     const parsed = withSource(value, () => fromMarkdown(value, blockOptions));
-    // 子解析器使用局部坐标；逐段映射回原始文档，跨行单元格不会丢失引用位置。
+    // Sub-parsers emit local coordinates; remap per segment back to the source document so multiline cells preserve positions.
     const mapBlock = (p: UnistPoint) => {
       const segment = segments[Math.min(p.line - 1, segments.length - 1)];
       return segment ? point(Math.min(segment.end, segment.start + p.column - 1)) : p;
@@ -480,7 +480,7 @@ function hydrate(
   delete node.sourceLineStarts;
 }
 
-/** 为默认运行时与 workerd 条件导出生成同一套 remark 插件实现。 */
+/** Create the shared remark plugin implementation for the default runtime and workerd entry points. */
 export function createRemarkPlugin(core: RemarkCore): Plugin<[RemarkOptions?], Root> {
   return function remarkMultimdTable(options = {}) {
     const { parseCells = true, accept, ...coreOptions } = options;
@@ -500,7 +500,7 @@ export function createRemarkPlugin(core: RemarkCore): Plugin<[RemarkOptions?], R
       depth: 0,
       hasTableDefinitions: false,
     };
-    /** 同步解析拥有独立源文本作用域；嵌套单元格解析结束后恢复外层坐标系。 */
+    /** Give each synchronous parse an isolated source scope and restore the outer coordinate system after nested cell parses. */
     function withSource<T>(value: string, parse: () => T): T {
       const previous = source;
       const previousDepth = state.depth;
@@ -528,12 +528,12 @@ export function createRemarkPlugin(core: RemarkCore): Plugin<[RemarkOptions?], R
         try {
           return withSource(value, () => {
             const tree = parser(value, file) as Root;
-            // 常见的内联表格没有块定义，不为这个少数场景追加全树遍历。
+            // Common inline tables contain no block definitions; avoid an extra full-tree walk in the common case.
             if (!state.hasTableDefinitions) return tree;
             const discovered = tableReferenceSeeds(tree);
             if (!discovered.links.length && !discovered.footnotes.length) return tree;
-            // 单元格块定义在首轮 hydrate 才可见；最多重跑一次，让表外及其他格
-            // 的引用也经过宿主 inline tokenizer，避免改写已经生成的 text 节点。
+            // Block definitions inside cells only appear after initial hydration; re-run at most once
+            // so references outside the table and in other cells go through the host inline tokenizer instead of rewriting text nodes.
             state.links = discovered.links;
             state.footnotes = discovered.footnotes;
             return parser(value, file);

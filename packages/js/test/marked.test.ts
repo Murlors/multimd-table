@@ -8,7 +8,7 @@ const render = (source: string, options: Options = {}) =>
   new Marked(markedMultimdTable(options)).parse(source, { async: false });
 
 function countScan(source: string, options: Options = {}) {
-  // oxlint-disable-next-line typescript/unbound-method -- 保存原型方法，探针用 call 保留 scanner 上下文。
+  // oxlint-disable-next-line typescript/unbound-method -- Save prototype method; probe invokes it via call to preserve scanner context.
   const push = TableScanner.prototype.push;
   let calls = 0;
   TableScanner.prototype.push = function (value, offset) {
@@ -209,8 +209,8 @@ test("Marked containers, list state restoration and immediate paragraph boundari
     expect(html).toContain("<p>after</p>");
   }
 
-  // 宿主负责外层容器切分；Marked 18.4 仅对内置 table token 中断 blockquote 懒续行，
-  // 扩展仍须在表格尾行结束且不把外层行吞并进表格。
+  // The host owns outer container splitting; Marked 18.4 only breaks blockquote lazy continuations for its built-in table token,
+  // so the extension must still end at the last table row without swallowing outer lines.
   expect(normalizeHtml(render("- A|B\n  -|-\n  x|y\noutside|row"))).toEqual(
     normalizeHtml(new Marked().parse("- A|B\n  -|-\n  x|y\noutside|row", { async: false })),
   );
@@ -229,8 +229,8 @@ test("Marked Tab and space header indentation preserve code, containers and mult
         expect(render(source, options)).toBe(new Marked().parse(source, { async: false }));
 
     for (const options of [{}, { multiline: true }]) {
-      // Marked 18.4 在顶层 blockquote 进入 blockTokens 前已按制表位展开 Tab 为空格，
-      // 展开后的纯空格表头按下方缩进表头契约交给核心解析；嵌套列表引用保留 Tab 仍为代码块。
+      // Marked 18.4 expands tabs to spaces along tab stops before a top-level blockquote enters blockTokens,
+      // so the expanded space-indented header delegates to core per the indented-header contract below; nested list quotes keep tabs as code blocks.
       const nested = `- > before\n  >\n  > ${indent}A|B\n  > -|-\n  > x|y`;
       const nestedHtml = render(nested, options);
       expect(nestedHtml).toBe(new Marked().parse(nested, { async: false }));
@@ -276,7 +276,7 @@ test("Marked Tab and space header indentation preserve code, containers and mult
     const code = table.includes("\n\tprint()") ? "code\nprint()\n" : "code\n";
     const rest = code === "code\n" ? "<p>print()</p>" : "";
     const expected = `<table><thead><tr><th><pre><code>${code}</code></pre>${rest}</th><th><p>description\ntext</p></th></tr></thead><tbody><tr><td>x</td><td>y</td></tr></tbody></table>`;
-    // Marked 18.4 按 CommonMark 制表位展开 `> \t`（仅 2 列缩进），引用内四空格代码用四空格表示。
+    // Marked 18.4 expands `> \t` per CommonMark tab stops (only 2 columns of indentation), so 4-space indented code in quotes uses four spaces.
     const quoted = "> " + table.replaceAll("\t", "    ").replaceAll("\n", "\n> ");
     for (const source of [table, quoted]) {
       const html = render(source, { multiline: true });
@@ -385,7 +385,7 @@ test("Marked quote frames isolate failure hints, overrides and nested exceptions
 
   const overrideMarked = new Marked(markedMultimdTable({ multiline: true }));
   const overrideLexer = new overrideMarked.Lexer(overrideMarked.defaults);
-  // oxlint-disable-next-line typescript/unbound-method -- 包装器显式传回 lexer，测试结束恢复同一方法。
+  // oxlint-disable-next-line typescript/unbound-method -- Wrapper passes lexer explicitly as this and restores the same method after the test.
   const origBlockTokens = overrideLexer.blockTokens;
   const calls: { source: string; clipped?: boolean }[] = [];
   overrideLexer.blockTokens = function (
@@ -434,7 +434,7 @@ test("Marked quote frames isolate failure hints, overrides and nested exceptions
     ],
   });
   const recoverLexer = new recoverMarked.Lexer(recoverMarked.defaults);
-  // oxlint-disable-next-line typescript/unbound-method -- 包装器显式传回 lexer，测试结束恢复同一方法。
+  // oxlint-disable-next-line typescript/unbound-method -- Wrapper passes lexer explicitly as this and restores the same method after the test.
   const recoverBlockTokens = recoverLexer.blockTokens;
   recoverLexer.blockTokens = function (
     this: typeof recoverLexer,
@@ -454,7 +454,7 @@ test("Marked quote frames isolate failure hints, overrides and nested exceptions
   expect(recoverHtml.match(/href="\/safe"/g)).toHaveLength(2);
   const previousCount = recoverLexer.tokens.length;
   const next = recoverMarked.parser(recoverLexer.lex("A|B\n-|-\n[r]|next").slice(previousCount));
-  // Lexer 重用保留宿主的 links；适配器不得改变宿主手动重用 lexer 的引用作用域。
+  // Reusing a Lexer preserves host links; the adapter must not alter reference scoping when the host manually reuses a lexer.
   expect(next).toContain('href="/safe"');
   expect(next.match(/<table>/g)).toHaveLength(1);
 });

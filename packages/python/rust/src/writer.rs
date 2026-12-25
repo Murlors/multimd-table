@@ -44,7 +44,7 @@ fn string(value: &Bound<'_, PyAny>) -> PyResult<Cow<'static, [u16]>> {
     Ok(Cow::Owned(text::from_python(value.cast::<PyString>()?)?))
 }
 
-/// 仅转换宿主模型；网格覆盖、合并边界和内容可表示性仍由核心校验。
+/// Convert the host model only; grid coverage, span boundaries, and content representability are still validated by the core.
 pub fn model(table: &Bound<'_, PyDict>) -> PyResult<WriteTable<'static>> {
     let py = table.py();
     let k_columns = intern!(py, "columns");

@@ -1,7 +1,7 @@
 node_modules/
 dist/
 *.tgz
-# 本地性能报告与验证产物，不作为 npm 包的一部分。
+# Local performance reports and verification artifacts; excluded from the npm package.
 .performance/
 crates/core/target/
 crates/core/bindings/__pycache__/

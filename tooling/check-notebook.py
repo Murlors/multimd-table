@@ -1,4 +1,4 @@
-"""用当前解释器运行仓库 Notebook，并核验实际 HTML 输出；产物保留在忽略目录。"""
+"""Execute the repository notebook with the current interpreter and verify its HTML output; artifacts stay in an ignored directory."""
 
 import argparse
 import json
@@ -21,7 +21,7 @@ def main():
     path = root / "packages/python/examples/tables.ipynb"
     notebook = nbformat.read(path, as_version=4)
     nbformat.validate(notebook)
-    # 固定解释器而不注册全局 kernel，确保示例使用当前安装的 wheel 和 extra。
+    # Pin the interpreter without registering a global kernel so the notebook runs against the installed wheel and extra.
     kernels = output / "kernels"
     spec = kernels / "multimd-table"
     spec.mkdir(parents=True)

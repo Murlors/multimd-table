@@ -1,4 +1,4 @@
-// Package multimd 验证 Go 通过 C ABI 调用同一 Rust 核心；尚不是可发布的 Go 包。
+// Package multimd verifies calling the shared Rust core from Go via the C ABI; not a published Go package.
 package multimd
 
 /*
@@ -18,10 +18,10 @@ import (
 	"unsafe"
 )
 
-// Text 保存 UTF-16 单元，包含孤立代理字符；不能用普通 JSON string 解码替代。
+// Text stores raw UTF-16 code units, including lone surrogates; do not replace with plain JSON string decoding.
 type Text []uint16
 
-// String 便于显示；不合法的代理单元按 Go utf16.Decode 规则替换，原值仍保存在 Text。
+// String formats Text for display; lone surrogates are replaced per Go utf16.Decode rules while Text retains the raw units.
 func (t Text) String() string { return string(utf16.Decode(t)) }
 
 func (t *Text) UnmarshalJSON(data []byte) error {
@@ -128,12 +128,12 @@ type Table struct {
 
 const DefaultOptions uint32 = 24
 
-// Parse 读取普通 Go UTF-8 文本；源文坐标始终是 UTF-16 单元，非字节下标。
+// Parse reads standard Go UTF-8 text; source coordinates are always UTF-16 code units, not byte indices.
 func Parse(source string, flags uint32) (*Table, error) {
 	return ParseUTF16(utf16.Encode([]rune(source)), flags)
 }
 
-// ParseUTF16 允许无损传入孤立代理字符，调用期间 Rust 不保留 Go 指针。
+// ParseUTF16 passes lone surrogates losslessly; Rust does not retain Go pointers beyond the call.
 func ParseUTF16(source []uint16, flags uint32) (*Table, error) {
 	var empty uint16
 	pointer := &empty

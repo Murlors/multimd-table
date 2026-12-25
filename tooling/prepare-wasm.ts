@@ -4,7 +4,7 @@ import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** 测试与打包共用锁定的 Rust 构建与 wasm-opt -O3 后优化，只在字节变化时更新独立 WASM。 */
+/** Share the locked Rust build and wasm-opt -O3 post-optimization across test and pack, updating the standalone WASM only when bytes change. */
 export default async function prepareWasm(): Promise<void> {
   const root = fileURLToPath(new URL("../", import.meta.url));
   execFileSync(
@@ -24,7 +24,7 @@ export default async function prepareWasm(): Promise<void> {
     root,
     "crates/core/target/wasm32-unknown-unknown/release/multimd_table_core.wasm",
   );
-  // 并发执行多个测试项目时使用独立临时输出文件，避免覆盖写竞争。
+  // Use a unique temporary output path to avoid overwrite races when multiple test projects run concurrently.
   const optPath = resolve(
     root,
     `crates/core/target/wasm32-unknown-unknown/release/multimd_table_core.${randomUUID()}.opt.wasm`,

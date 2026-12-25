@@ -1,4 +1,4 @@
-//! 原生诊断：同一语料、同一核心；时间测量不启用分配计数，避免原子计数污染。
+//! Native diagnostics: same corpus, same core; timing runs keep allocation counting disabled to avoid atomic counter overhead.
 use multimd_table_core::{core, wire::Output};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::hint::black_box;

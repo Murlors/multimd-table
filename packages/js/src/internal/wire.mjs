@@ -1,10 +1,10 @@
 const alignments = [null, "left", "center", "right"];
 const TABLE_FORMAT = 1;
 const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
-// decode 不使用 stream，每次调用独立；严格解码失败后仍可安全复用。
+// Non-streaming decode makes each call independent and safe to reuse even after a fatal decode error.
 const utf16 = new TextDecoder("utf-16le", { fatal: true, ignoreBOM: true });
 
-/** 只读取借用的协议字节并构建完整模型；缓冲区的释放由调用方负责。 */
+/** Decode borrowed wire bytes into a full model; the caller owns and frees the underlying buffer. */
 export class Reader {
   constructor(buffer, pointer, length) {
     this.view = new DataView(buffer, pointer, length);
@@ -32,7 +32,7 @@ export class Reader {
         this.offset += length * 2;
         return value;
       } catch {
-        // 孤立代理字符必须按 UTF-16 单元恢复，不能替换成 U+FFFD。
+        // Lone surrogates must be reconstructed as raw UTF-16 code units rather than replaced with U+FFFD.
       }
     }
     const units = new Uint16Array(length);
@@ -56,12 +56,12 @@ export class Reader {
     return { start: this.number(), end: this.number() };
   }
 
-  /** 协议按表、分区、行、单元格顺序读取；slice 只提供 UTF-16 坐标对应的原文。 */
+  /** Decode table, section, row, and cell records in wire order; slice supplies source text for UTF-16 ranges. */
   table(slice) {
     const format = this.number();
     if (!format) return null;
     if (format !== TABLE_FORMAT) throw new Error("Unsupported compact table format");
-    // 协议长度为无符号整数；按长度预分配后填充，避免热路径重复扩容。
+    // Wire lengths are unsigned integers; preallocate arrays to avoid repeated growth on the hot path.
     const columns = Array(this.number());
     for (let i = 0; i < columns.length; i++)
       columns[i] = { align: alignments[this.number()], wrap: !!this.number() };
@@ -79,7 +79,7 @@ export class Reader {
         contentRange,
       };
     }
-    // 热循环内把 view/offset 提升到局部寄存器，减少字段读写且兼容任意对齐。
+    // Hoist view and offset into locals in the hot loop to cut property lookups while supporting arbitrary alignment.
     const view = this.view;
     let offset = this.offset;
     const sectionCount = view.getUint32(offset, true);
@@ -179,9 +179,9 @@ const checkString = (value) => {
   return value;
 };
 
-/** Writer 输入协议对缺省值与显式 null 分别编码；数值不能静默截断。 */
+/** Encode writer input with distinct tags for omitted vs explicit null values; reject out-of-range numbers without truncation. */
 export function encodeWrite(table) {
-  // 先精确计算总字节数，一次性分配缓冲，避免动态扩容与尾部二次拷贝。
+  // Compute the exact byte size upfront for a single allocation, avoiding resizing and trailing copies.
   let size = 4 + table.columns.length * 8 + 4;
   for (const section of table.sections) {
     size += 8;

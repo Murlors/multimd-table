@@ -1,4 +1,4 @@
-"""检查实际 wheel 的运行时边界，并保存逐文件体积与发布包指纹。"""
+"""Inspect runtime boundaries of built wheels and record per-file sizes and package fingerprints."""
 
 import argparse
 from email.parser import Parser

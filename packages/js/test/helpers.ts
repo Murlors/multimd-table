@@ -3,7 +3,7 @@ import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 import type { Options } from "../src/core.js";
 import { effectiveOptionCases, syntaxCases, upstreamCases, type AdapterCase } from "./cases.js";
 
-/** 规范化 HTML 片段以忽略属性顺序和 `<pre>` 外的空白差异，用于跨宿主契约比对。 */
+/** Normalizes an HTML fragment to ignore attribute order and whitespace outside `<pre>` for cross-host contract comparisons. */
 export function normalizeHtml(html: string): unknown {
   const walk = (node: DefaultTreeAdapterTypes.Node, pre = false): unknown => {
     if ("value" in node)
@@ -23,7 +23,7 @@ export function normalizeHtml(html: string): unknown {
   return walk(parseFragment(html));
 }
 
-/** 递归收集指定 `type` 的 AST 节点，供 remark 与 MDX 测试复用。 */
+/** Recursively collects AST nodes matching `type`, shared by remark and MDX tests. */
 export function astNodes<T extends { type: string; children?: T[] }>(node: T, type: string): T[] {
   return [
     ...(node.type === type ? [node] : []),
@@ -40,7 +40,7 @@ function checkCases(
   }
 }
 
-/** 按语法、上游边界与去重选项分组注册共享 HTML 契约，失败信息仍精确定位到单条用例。 */
+/** Registers shared HTML contracts grouped by syntax, upstream boundaries, and deduplicated options while pinpointing failures to individual cases. */
 export function registerAdapterCases(
   host: string,
   render: (source: string, options?: Options) => string,
@@ -50,7 +50,7 @@ export function registerAdapterCases(
   test(`${host}: effective option combinations`, () => checkCases(effectiveOptionCases, render));
 }
 
-/** 三个 JS 宿主共享的非表格回退、块内引用隔离与表体内字面块标记契约。 */
+/** Contracts shared across all three JS hosts for non-table fallbacks, block-cell definition isolation, and literal block markers in table bodies. */
 export function registerHostParityCases(
   host: string,
   adapter: {

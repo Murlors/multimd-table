@@ -107,7 +107,7 @@ impl TableScanner {
         self.inner.is_none()
     }
 
-    /// 行输入不含换行符；offset 与所有公开范围均按 UTF-16 单元计数。
+    /// Line input excludes line endings; offset and all public ranges are measured in UTF-16 code units.
     fn push(
         &mut self,
         py: Python<'_>,
@@ -153,7 +153,7 @@ impl TableScanner {
         }
         Ok(accepted)
     }
-    /// 返回独立快照，不结束扫描；后续 push 不修改已经返回的模型。
+    /// Return an independent snapshot without ending the scan; subsequent push calls do not mutate returned models.
     fn finish(&mut self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         self.configure(py)?;
         let inner = self.inner.as_ref().unwrap();
@@ -165,7 +165,7 @@ impl TableScanner {
         };
         model::table(py, table.as_ref(), Source::new(&self.source, offsets))
     }
-    /// 显式、幂等释放原生状态和源文本；已有快照继续有效。
+    /// Explicitly and idempotently release native state and buffered source text; existing snapshots remain valid.
     fn dispose(&mut self) {
         self.inner = None;
         self.source = Vec::new();

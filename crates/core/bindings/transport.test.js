@@ -16,7 +16,7 @@ const read = (bytes, decode) => {
   return reader.complete(decode(reader));
 };
 
-// 独立协议样本：一字符 caption id 使后续整数非四字节对齐，末格包含两个片段。
+// Standalone protocol sample: a 1-char caption ID makes subsequent ints non-4-byte-aligned, and the final cell has two slices.
 const source = "[x]\na|b\nc\n";
 const tableBytes = Buffer.concat([
   words(1, 2, 1, 0, 3, 1, 1, 1),
@@ -114,7 +114,7 @@ test("bounds decoding preserves signed sentinels and rejects truncated or extra 
   );
 });
 
-// 假 ABI 只记录所有权，不解析 Markdown；这些测试无需先构建 Rust。
+// Mock ABI tracks ownership only without parsing Markdown; these tests run without building Rust first.
 function binding(response, options) {
   const memory = { buffer: new ArrayBuffer(65536) };
   new Uint8Array(memory.buffer, 1, response.length).set(response);
@@ -200,7 +200,7 @@ test("virtual source positions preserve large, unordered and duplicate host offs
   const { core, freed } = binding(response);
   const scanner = new core.TableScanner({ multiline: true });
   try {
-    // 假 ABI 接受任意行：专门验证绑定的坐标查找，不复制 Rust 语法判断。
+    // Mock ABI accepts any line: specifically tests binding coordinate mapping without duplicating Rust syntax rules.
     const base = 0x1_0000_0000;
     for (const [line, offset] of [
       ["A|B", base + 4],

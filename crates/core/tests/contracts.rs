@@ -169,7 +169,7 @@ fn writer_protects_non_first_rowspan_head_delimiters_captions_and_tab_code() {
         value: Cow::Owned(text(value)),
     };
 
-    // 非首行唯一 ^^ 必须转义，不能在回读时静默合并到上一行。
+    // A solitary ^^ after the first line must be escaped so re-parsing does not silently merge it into the previous row.
     let rowspan_table = WriteTable {
         columns: vec![Column {
             align: 0,
@@ -190,7 +190,7 @@ fn writer_protects_non_first_rowspan_head_delimiters_captions_and_tab_code() {
     );
     assert_eq!(parsed.sections[0].rows[1].cells.len(), 1);
 
-    // 多行表头末行形似分隔行时不能截断表头或丢失列对齐。
+    // A multiline header ending with a delimiter-like line must not truncate the header or lose column alignment.
     for value in ["Title\n---", "---\n==="] {
         let head_table = WriteTable {
             columns: vec![Column {
@@ -216,7 +216,7 @@ fn writer_protects_non_first_rowspan_head_delimiters_captions_and_tab_code() {
         assert_eq!(parsed.sections[1].rows.len(), 1, "{value}");
     }
 
-    // 括号失配、末尾反斜杠或空格分隔的伪标签必须显式拒绝。
+    // Mismatched brackets, trailing backslashes, and space-separated pseudo-labels must be explicitly rejected.
     for bad_caption in ["a] [b", "a[b", "a]", "foo\\"] {
         let table = WriteTable {
             columns: vec![Column {
@@ -236,7 +236,7 @@ fn writer_protects_non_first_rowspan_head_delimiters_captions_and_tab_code() {
         assert!(stringify(&table).is_err(), "{bad_caption}");
     }
 
-    // 1–3 空格加 Tab 按四列制表位展开为缩进代码块，含管道时须拒绝。
+    // 1–3 spaces followed by a tab expand to 4 columns (indented code block) and must be rejected when containing pipes.
     for indented in [" \tcode|pipe", "  \tcode|pipe", "   \tcode|pipe"] {
         let table = WriteTable {
             columns: vec![Column {
@@ -252,7 +252,7 @@ fn writer_protects_non_first_rowspan_head_delimiters_captions_and_tab_code() {
         assert!(stringify(&table).is_err(), "{indented}");
     }
 
-    // Raw HTML 中任何物理行尾（含 Unicode 空白与未闭合行尾）不可保真时须拒绝，空行与闭合内尾空格允许保留。
+    // Trailing whitespace on any physical line inside Raw HTML (including Unicode whitespace and unclosed ends) must be rejected when not lossless; blank lines and trailing spaces inside a closed tag remain allowed.
     for bad_html in [
         "<code>space \u{2028}\nnext</code>",
         "<pre>line\u{00a0}\nnext</pre>",

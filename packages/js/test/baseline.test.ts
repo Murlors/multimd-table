@@ -5,7 +5,7 @@ import { cellBounds, parseTable, TableScanner, type Range, type Table } from "..
 import { fixtures } from "../../../tooling/performance/corpus.js";
 afterEach(() => runtime.disposeScanners());
 
-/** 慢速参考扫描：逐字符识别转义和匹配反引号，不共享生产扫描器的游标及缓存。 */
+/** Slow reference scan: recognizes escapes and matched backticks char-by-char without sharing the production scanner's cursor or cache. */
 function referenceBounds(source: string): number[] {
   const pipes: number[] = [];
   for (let i = 0; i < source.length; i++) {
@@ -44,7 +44,7 @@ function random(seed: number) {
   };
 }
 
-/** 验证源文坐标，而非只比较两个共享实现产生的模型。 */
+/** Validates source coordinates directly rather than only comparing models from shared implementations. */
 function sourceContract(source: string, table: Table) {
   const range = ({ start, end }: Range) => {
     assert.ok(Number.isInteger(start) && Number.isInteger(end));

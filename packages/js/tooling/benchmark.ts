@@ -16,7 +16,7 @@ import { version } from "./dependencies.ts";
 import type { Table } from "../src/core.js";
 import type { WriteTable } from "../src/writer.js";
 
-// Node 与 Bun 直接运行同一份脚本；所有入口及子进程均使用同一个仓库根目录。
+// Node and Bun run the same script directly; all entrypoints and child processes share the same repository root.
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const packageRoot = resolve(root, "packages/js");
 const entry = fileURLToPath(import.meta.url);
@@ -52,7 +52,7 @@ async function load(name: string) {
   return import(pathToFileURL(resolve(packageRoot, "dist", `${name}.js`)).href);
 }
 
-/** 每个工作负载/轮次独占新进程；准备输入、加载宿主和正确性检查均在计时之外。 */
+/** Each workload/trial runs in a dedicated process; input prep, host loading, and correctness checks happen outside timing. */
 async function worker(id: string, profile: keyof typeof profiles) {
   const workload = workloads.find((workload) => workload.id === id);
   assert.ok(workload, `Unknown workload: ${id}`);
@@ -127,7 +127,7 @@ async function worker(id: string, profile: keyof typeof profiles) {
   do {
     sink = operation();
   } while (performance.now() < until);
-  // 校准批次长度后只在批次首尾读时钟；正常分配与 GC 留在测量内。
+  // After calibrating batch size, read the clock only at batch boundaries; normal allocation and GC stay inside the measurement.
   let iterations = 1;
   let elapsed = 0;
   for (;;) {
@@ -144,7 +144,7 @@ async function worker(id: string, profile: keyof typeof profiles) {
     for (let i = 0; i < iterations; i++) sink = operation();
     samples.push((performance.now() - start) / iterations);
   }
-  // 保留最后一次输出，确保测量确实消费解析/渲染结果。
+  // Retain the final output so the benchmark actually consumes the parse/render result.
   assert.equal(sink === null, workload.operation === "core" && rows === null);
   console.log(
     JSON.stringify({
@@ -232,7 +232,7 @@ async function main() {
         samples: [],
       })),
     };
-    // 轮次交错并反转工作负载顺序，降低固定顺序和机器温度对单一样本的偏置。
+    // Interleave trials and reverse workload order to reduce ordering and thermal bias on individual samples.
     for (let trial = 0; trial < report.config.trials; trial++) {
       const order = trial % 2 ? [...workloads].reverse() : workloads;
       for (const workload of order) {

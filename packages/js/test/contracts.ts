@@ -6,7 +6,7 @@ import { syntaxCases, optionCases } from "./cases.js";
 import { fixtures } from "../../../tooling/performance/corpus.js";
 import golden from "../../../contracts/core-contracts.json" with { type: "json" };
 
-/** 忽略对象属性插入顺序，数组与 UTF-16 字符串仍按原样参与摘要。 */
+/** Ignores object property insertion order while hashing arrays and UTF-16 strings verbatim. */
 export const contractHash = (value: unknown) =>
   createHash("sha256")
     .update(
@@ -73,7 +73,7 @@ for (let sample = 0; sample < 2000; sample++) {
     ).join("");
   cases.push({ id: `seed-c0ffee-${sample}`, source, options });
 }
-// 覆盖批量 UTF-16 解码的 BOM、代理字符回退、分块边界和失败后的解码器状态。
+// Covers BOM, surrogate fallback, chunk boundaries, and post-failure decoder state in bulk UTF-16 decoding.
 for (const [index, value] of [
   "\ufeff" + "中文".repeat(64),
   "😀".repeat(128),
@@ -85,7 +85,7 @@ for (const [index, value] of [
 ].entries())
   cases.push({ id: `writer-utf16-${index}`, source: `A|B\n-|-\n${value}|tail`, options: {} });
 
-/** 固定输入和旧 TS 的冻结摘要共同守住语法契约；不自动更新预期结果。 */
+/** Fixed inputs and frozen digests from the legacy TS implementation guard syntax contracts; never auto-update expected values. */
 export function contractVectors() {
   const vectors = cases.map((c) => {
     const model = parseTable(c.source, c.options);

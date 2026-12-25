@@ -1,4 +1,4 @@
-"""在独立环境验收实际 wheel 和源码包；需要当前解释器安装 maturin、mypy。"""
+"""Verify built wheel and source distributions in isolated environments; requires maturin and mypy in the current interpreter."""
 
 import argparse
 import json
@@ -33,7 +33,7 @@ def main():
     if not vectors.is_file():
         parser.error("Run bun tooling/export-contracts.ts before Python acceptance")
     env = {**os.environ, "MULTIMD_VECTORS": str(vectors)}
-    # 避免消费者从调用者的源码路径导入，所有测试都在独立环境中执行。
+    # Prevent consumers from importing via caller source paths; run all tests in isolated environments.
     env.pop("PYTHONPATH", None)
     wheels = output / "wheels"
     if args.wheel:
@@ -51,7 +51,7 @@ def main():
     executable = consumer / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     observations = []
     for label, artifact in artifacts:
-        # wheel 安装不访问 registry；源码安装走真实 PEP 517 隔离构建。
+        # Install wheels offline without accessing a registry; build sdists through real PEP 517 isolation.
         run(executable, "-I", "-m", "pip", "install", "--no-deps", "--force-reinstall",
             *(["--no-index"] if label == "wheel" else []), artifact, cwd=output, env=env)
         result = subprocess.run(
@@ -69,7 +69,7 @@ def main():
         run(sys.executable, "-m", "mypy", "--strict", "--no-incremental",
             "--python-executable", executable, PACKAGE / "tests/typing_consumer.py",
             cwd=output, env=env)
-    # extra 单独安装，证明核心用户无需 Markdown 宿主，并验收实际发布物中的适配器。
+    # Install the extra separately to prove core users need no Markdown host while still verifying the packaged adapter.
     adapter = output / "adapter-consumer"
     run(interpreter, "-m", "venv", adapter, cwd=output, env=env)
     adapter_python = adapter / ("Scripts/python.exe" if os.name == "nt" else "bin/python")

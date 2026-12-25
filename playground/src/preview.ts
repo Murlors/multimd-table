@@ -1,6 +1,6 @@
 export type PreviewScheme = "light dark" | "light" | "dark";
 
-/** 为宽表增加可键盘横向滚动的容器，同时保留合并单元格结构。 */
+/** Wrap wide tables in a keyboard-scrollable horizontal container while preserving merged-cell structure. */
 function wrapTables(html: string): string {
   return html
     .replaceAll(
@@ -10,7 +10,7 @@ function wrapTables(html: string): string {
     .replaceAll("</table>", "</table></div>");
 }
 
-/** srcdoc 配合空 sandbox：预览只展示内容，不能执行脚本、加载远程内容或导航。 */
+/** srcdoc with an empty sandbox: the preview only renders content and cannot run scripts, fetch remote resources, or navigate. */
 export function previewDocument(html: string, scheme: PreviewScheme = "light dark"): string {
   const pinned = scheme === "light" || scheme === "dark" ? ` data-theme="${scheme}"` : "";
   const body = html

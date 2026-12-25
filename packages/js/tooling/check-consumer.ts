@@ -48,8 +48,8 @@ const routes = ["core", "writer", "remark", "marked", "markdown-it"].map((entry)
   };
 });
 const preload = join(output, "package-preload.mjs");
-// 只做模块入口映射，工厂直接返回 tarball 的真实导出，不替换任何库行为。
-// 保留消费者原始文件路径，动态 JSON、Worker URL 和编辑器依赖仍按其自身环境加载。
+// Only remaps module entrypoints; the factory returns real exports from the tarball without mocking library behavior.
+// Preserves original consumer file paths so dynamic JSON, Worker URLs, and editor dependencies load in their own environment.
 await writeFile(
   preload,
   `

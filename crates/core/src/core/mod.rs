@@ -22,7 +22,7 @@ pub struct Column {
     pub wrap: bool,
 }
 
-/// 单行单元格内联保存唯一片段；只有续行才需要额外堆分配。
+/// Single-line cells store their sole slice inline; only multiline continuations allocate on the heap.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Segments {
     first: Range,
@@ -82,7 +82,7 @@ pub struct Caption {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Table {
-    /// 所有行共用连续单元格存储；行仅保存索引，不逐行分配或复制单元格。
+    /// All rows share one contiguous cell buffer; rows store index bounds instead of per-row allocations or copies.
     pub cells: Vec<Cell>,
     pub columns: Vec<Column>,
     pub caption: Option<Caption>,
@@ -90,7 +90,7 @@ pub struct Table {
     pub range: Range,
 }
 
-/// 固定比特位对应 JS 五个显式选项；默认值由绑定编码为 24。
+/// Fixed bit positions matching the five explicit JS options; bindings encode the defaults as 24.
 #[derive(Clone, Copy, Debug)]
 pub struct Options(pub u32);
 impl Options {

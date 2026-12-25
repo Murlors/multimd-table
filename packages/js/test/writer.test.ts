@@ -12,7 +12,7 @@ import {
 const options = { rowspan: true, multiline: true, headerless: true, multibody: true };
 const markdown = new Marked();
 
-/** 按结构和宿主解释后的内容比较，源文空白及转义形式不属于写出契约。 */
+/** Compares structure and host-interpreted content; source whitespace and escaping forms are outside the writer contract. */
 function semantic(table: WriteTable | Table) {
   const html = (source: string) => serialize(parseFragment(source));
   return {

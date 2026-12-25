@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** 读取本包或根共享工具的实际版本，同时兼容隔离安装与提升安装。 */
+/** Reads the installed version of a package or root shared tool, supporting both isolated and hoisted installs. */
 export async function version(name: string): Promise<string> {
   const packageRoot = fileURLToPath(new URL("../", import.meta.url));
   const root = fileURLToPath(new URL("../../../", import.meta.url));

@@ -27,7 +27,7 @@ interface HostBuffer {
 }
 const buffer = (globalThis as typeof globalThis & { Buffer?: HostBuffer }).Buffer;
 
-/** 构造统一核心运行时；在提供 Node Buffer 的宿主自动启用大文本 UTF-16 快路径。 */
+/** Build the unified core runtime, automatically enabling the large-text UTF-16 fast path when Node Buffer is available. */
 export function createRuntime(instance: WebAssembly.Instance): Runtime {
   return createCore(instance, {
     copyUtf16: buffer

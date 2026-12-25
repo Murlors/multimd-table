@@ -13,7 +13,7 @@ const temporary = await mkdtemp(join(tmpdir(), "multimd-package-"));
 const bun = process.execPath;
 const firstImports: Record<string, unknown> = {};
 
-/** 子进程只接收参数数组；失败时保留阶段信息，不回显可能含凭据的安装日志。 */
+/** Child processes take argv arrays only; failures preserve stage context without echoing install logs that may contain credentials. */
 function run(command: string[], cwd: string): string {
   const result = Bun.spawnSync(command, {
     cwd,
@@ -24,7 +24,7 @@ function run(command: string[], cwd: string): string {
   });
   const output = new TextDecoder().decode(result.stdout);
   if (result.exitCode !== 0) {
-    // 消费者探针只使用固定测试数据；安装日志可能携带 registry 凭据，不输出。
+    // Consumer probes use fixed test fixtures only; omit install logs that may contain registry credentials.
     const diagnostic = command.includes("install")
       ? "Install failed; verify registry access and the local Bun cache."
       : output + new TextDecoder().decode(result.stderr);
@@ -219,7 +219,7 @@ const mdxTypes = `
 import { compile } from "@mdx-js/mdx";
 import type { JSX as ReactJSX } from "react";
 import multimd from "multimd-table/remark";
-// MDX 3 的声明使用全局 JSX；此消费者选择 React 19 的 JSX 运行时类型。
+// MDX 3 declarations use the global JSX namespace; this consumer binds React 19's JSX runtime types.
 declare global {
   namespace JSX {
     type ElementType = ReactJSX.ElementType;
@@ -282,7 +282,7 @@ const consumers = {
 } as const;
 
 try {
-  // 调用方先构建；ignore-scripts 防止发布生命周期再次调用本门禁形成递归。
+  // Callers build first; --ignore-scripts prevents publish lifecycle hooks from recursively invoking this gate.
   const archive = join(temporary, "package.tgz");
   run([bun, "pm", "pack", "--ignore-scripts", "--filename", archive], packageRoot);
   const entries = run(["tar", "-tzf", archive], root).trim().split("\n");
@@ -306,7 +306,7 @@ try {
       `Unexpected packaged file: ${entry}`,
     );
     const content = entry.endsWith(".wasm") ? "" : run(["tar", "-xOzf", archive, entry], root);
-    // 旧构建目录即使残留 map，也不能入包；发布的 JS 和声明同样不能引用它们。
+    // Stale source maps from prior builds must never be packaged, nor referenced by published JS or declaration files.
     if (entry.startsWith("package/dist/")) {
       assert.ok(
         !/\/\/# sourceMappingURL=/.test(content),
@@ -431,7 +431,7 @@ console.log(JSON.stringify({ initializationMs, version: process.versions.bun ?? 
         await build({
           configFile: false,
           root: directory,
-          // micromark 的实体解码器为 Worker 提供无 document 的条件导出。
+          // micromark's entity decoder provides a document-free conditional export for Workers.
           resolve: {
             conditions: worker
               ? ["worker", "module", "production"]
@@ -453,7 +453,7 @@ console.log(JSON.stringify({ initializationMs, version: process.versions.bun ?? 
       for (const name of ["index.html", "main.mjs"])
         await cp(join(packageRoot, "test/package", name), join(output, name));
       console.log(`[package] browser bundles and unbundled package copied to ${output}`);
-      // SSR 保持包外置，让 Node/Bun 从安装位置读取 WASM，不假设服务端输出会复制资产。
+      // Keep the package external in SSR so Node/Bun reads WASM from its installed path rather than assuming server builds copy assets.
       await build({
         configFile: false,
         root: directory,
@@ -470,7 +470,7 @@ console.log(JSON.stringify({ initializationMs, version: process.versions.bun ?? 
       );
       for (const engine of [bun, "node"]) run([engine, "ssr-check.mjs"], directory);
       console.log("[package] externalized Vite SSR: Node and Bun passed");
-      // 验收 workerd 条件导出：保留静态 .wasm 模块导入、不包含动态加载器，并在禁止字节编译下跑通全部入口。
+      // Verify workerd conditional exports: preserve the static .wasm module import, omit dynamic loaders, and run all entrypoints with runtime Wasm compilation disallowed.
       await build({
         configFile: false,
         root: directory,
@@ -553,6 +553,6 @@ console.log("[package] workerd runtime:", JSON.stringify(result));
     archive: { bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") },
   });
 } finally {
-  // 只删除本脚本创建的随机临时目录，不触碰开发仓库或调用方目录。
+  // Remove only the random temp directory created by this script, leaving the repo and caller directories untouched.
   await rm(temporary, { recursive: true, force: true });
 }

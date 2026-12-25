@@ -8,7 +8,7 @@ use pyo3::{
 };
 use std::cell::Cell;
 
-// 对象字段在一个位置直写；固定键由 PyO3 缓存，避免每个单元格重复分配。
+// Populate dict fields in one place; PyO3 interns static keys to avoid per-cell allocations.
 macro_rules! object {
     ($py:expr, {$($key:literal: $value:expr),* $(,)?}) => {{
         let dict = PyDict::new($py);
@@ -17,7 +17,7 @@ macro_rules! object {
     }};
 }
 
-/// Scanner 使用连续局部位置解析，独立映射宿主的重复、乱序和大偏移。
+/// The scanner parses over contiguous local positions and remaps duplicate, out-of-order, or large host offsets independently.
 pub struct Source<'a> {
     pub units: &'a [u16],
     pub offsets: &'a [(usize, usize)],

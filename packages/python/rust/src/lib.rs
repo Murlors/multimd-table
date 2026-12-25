@@ -19,7 +19,7 @@ fn flags(settings: [bool; 5]) -> Options {
     )
 }
 
-/// 只解析源文本开头的表格；未识别到表格返回 None。
+/// Parse only a table at the start of the source text; returns None if none is found.
 #[pyfunction]
 #[pyo3(signature = (source, *, multiline=false, rowspan=false, headerless=false, multibody=true, autolabel=true))]
 fn parse_table(
@@ -37,13 +37,13 @@ fn parse_table(
     model::table(py, table.as_ref(), model::Source::new(&source, &[]))
 }
 
-/// 返回未被转义或代码片段遮蔽的管道边界，坐标按 UTF-16 单元计数。
+/// Return unescaped pipe boundaries outside code spans, measured in UTF-16 code units.
 #[pyfunction]
 fn cell_bounds(line: &Bound<'_, PyString>) -> PyResult<Vec<isize>> {
     Ok(core::cell_bounds(&text::from_python(line)?))
 }
 
-/// 写出无尾换行的规范表格；无法无损表示的内容抛出 ValueError。
+/// Serialize a canonical table without a trailing newline; raises ValueError if content cannot be represented losslessly.
 #[pyfunction]
 fn stringify_table(py: Python<'_>, table: &Bound<'_, PyDict>) -> PyResult<Py<PyAny>> {
     let table = writer::model(table)?;

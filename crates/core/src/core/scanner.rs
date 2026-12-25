@@ -20,8 +20,8 @@ struct Group<'a> {
     rows: Vec<Logical<'a>>,
 }
 
-/// 表格扫描状态机：按多行 Markdown 表格的合法阶段流转，
-/// 替代分散的布尔标记以显式约束空行、分隔线、标题与表体转移。
+/// Table scanner state machine enforcing legal MultiMarkdown table phases,
+/// replacing scattered boolean flags for blank-line, delimiter, caption, and body transitions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase {
     Start,
@@ -38,7 +38,7 @@ pub struct Scanner<'a> {
     phase: Phase,
     columns: Option<Vec<Column>>,
     groups: Vec<Group<'a>>,
-    // 行仅保存边界索引；连续存储避免每行分配，也避免在行移动时复制内联数组。
+    // Rows store index ranges only; contiguous storage avoids per-row allocations and inline array copies on move.
     bounds: Vec<isize>,
     continuation: bool,
     caption: Option<Caption>,
@@ -87,7 +87,7 @@ impl<'a> Scanner<'a> {
     pub fn push(&mut self, s: &[u16], offset: usize) -> bool {
         self.push_with(s, offset, || Cow::Owned(s.to_vec()))
     }
-    // 整段解析借用调用期间有效的输入；增量扫描仍拥有每次接受的行。
+    // Whole-document parsing borrows the input slice for the call; incremental scanning owns each accepted line.
     fn push_borrowed(&mut self, s: &'a [u16], offset: usize) -> bool {
         self.push_with(s, offset, || Cow::Borrowed(s))
     }
@@ -159,7 +159,7 @@ impl<'a> Scanner<'a> {
         }
         let continued = self.options.multiline() && s.last() == Some(&92);
         if continued {
-            // 行末反斜杠不会影响其左侧管道/代码跨度，单遍扫描后直接收缩尾部虚拟边界即可。
+            // A trailing backslash cannot affect preceding pipes or code spans, so shrink the virtual end bound after one scan.
             self.bounds.pop();
             let end = trim_end(&s[..s.len() - 1]) as isize;
             if self.bounds.last().copied() != Some(end - 1) {
@@ -354,7 +354,7 @@ fn materialize(
             marker = ascii_eq(trimmed, "^^");
         }
         if block {
-            // trim(join(parts, "\n")) 为 ^^，当且仅当唯一非空白片段为 ^^。
+            // trim(join(parts, "\n")) equals ^^ iff the sole non-empty slice is ^^.
             let mut nonempty = usize::from(rowspan && trimmed_end > 0);
             for line in following {
                 let line_bounds = &bounds[line.bounds.clone()];
@@ -426,7 +426,7 @@ pub fn parse_table(source: &[u16], options: Options) -> Option<Table> {
     scan_table(source, options).finish()
 }
 
-/// 与完整解析共用的扫描阶段，供实验性能探针单独测量。
+/// Shared scan phase used by full parsing and measured independently by diagnostic probes.
 pub fn scan_table(source: &[u16], options: Options) -> Scanner<'_> {
     let mut scanner = Scanner::new(options);
     let mut offset = 0;

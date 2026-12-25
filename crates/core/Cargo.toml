@@ -10,7 +10,7 @@ license = "MIT"
 crate-type = ["rlib", "cdylib"]
 
 [features]
-# WASM 与 C ABI 探针保留原有导出；原生语言绑定直接使用 Rust API。
+# Keep exported symbols for WASM and C ABI probes; native bindings call the Rust API directly.
 default = ["c-abi"]
 c-abi = []
 
