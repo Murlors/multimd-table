@@ -18,11 +18,11 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
-      - uses: voidzero-dev/setup-vp@v1.21.2
+      - uses: voidzero-dev/setup-vp@v1.23.2
         with:
           node-version: lts
           cache: true
@@ -44,7 +44,7 @@ jobs:
           assert js_version == version, f"JS version {js_version} != Python version {version}"
           if os.environ.get("GITHUB_REF", "").startswith("refs/tags/"):
             assert os.environ["GITHUB_REF_NAME"] == f"v{version}"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: python-release-contracts
           path: .performance/python/*.json
@@ -65,24 +65,24 @@ jobs:
           - { os: macos-15-intel, target: x86_64-apple-darwin, arch: x64 }
     runs-on: ${{ matrix.platform.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: py311
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           architecture: ${{ matrix.platform.arch }}
       - id: py312
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           architecture: ${{ matrix.platform.arch }}
       - id: py313
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.13"
           architecture: ${{ matrix.platform.arch }}
       - id: py314
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.14"
           architecture: ${{ matrix.platform.arch }}
@@ -91,7 +91,7 @@ jobs:
         with:
           workspaces: packages/python/rust -> target
           key: ${{ matrix.platform.target }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: python-release-contracts
           path: .performance/python
@@ -158,7 +158,7 @@ jobs:
               check=True,
             )
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: python-wheels-${{ matrix.platform.target }}
           path: .performance/python-release/wheels/*.whl
@@ -169,15 +169,15 @@ jobs:
     needs: check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: packages/python/rust -> target
           key: source-linux-x64
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: python-release-contracts
           path: .performance/python
@@ -189,7 +189,7 @@ jobs:
         run: |
           python -m pip install .performance/python-acceptance/wheels/*.whl markdown-it-py
           python tooling/check-notebook.py --out .performance/notebook-acceptance
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: python-sdist
           path: .performance/python-acceptance/wheels/*.tar.gz
@@ -206,16 +206,16 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: python-wheels-*
           path: dist
           merge-multiple: true
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: python-sdist
           path: dist
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.14"
       - name: Verify complete distribution set

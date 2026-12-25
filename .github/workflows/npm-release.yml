@@ -12,8 +12,8 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: voidzero-dev/setup-vp@v1.21.2
+      - uses: actions/checkout@v7
+      - uses: voidzero-dev/setup-vp@v1.23.2
         with:
           node-version: lts
           cache: true
@@ -34,7 +34,7 @@ jobs:
               throw new Error(`Tag ${process.env.GITHUB_REF_NAME} does not match packages/js/package.json version ${pkg.version}`);
             }
           '
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: npm-package
           path: .performance/package-acceptance/package.tgz
@@ -49,11 +49,11 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: npm-package
           path: dist
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
       - name: Ensure npm supports OIDC trusted publishing
