@@ -1,5 +1,5 @@
 //! Writer 的固定 Markdown 识别规则；直接返回原文 UTF-16 坐标，不分配中间字符串。
-use crate::core::{trim, trim_end, trim_start, whitespace};
+use crate::core::{trim, trim_start, whitespace};
 
 fn letter(c: u16) -> bool {
     matches!(c, 65..=90 | 97..=122)
@@ -181,28 +181,6 @@ pub(super) fn opening_fence(s: &[u16]) -> Option<(u16, usize)> {
 pub(super) fn closing_fence(s: &[u16], marker: u16, length: usize) -> bool {
     let s = trim(s);
     s.len() >= length && s.iter().all(|&c| c == marker)
-}
-
-/// 保留原写出合同的最短标题捕获，拒绝被误读为显式标签的后缀。
-pub(super) fn caption_value_end(s: &[u16]) -> Option<usize> {
-    let s = &s[..trim_end(s)];
-    for end in 2..s.len() {
-        if s[end] != 93 {
-            continue;
-        }
-        let suffix = &s[end + 1..];
-        if suffix.is_empty()
-            || (suffix.len() >= 3
-                && suffix[0] == 91
-                && suffix[suffix.len() - 1] == 93
-                && !suffix[1..suffix.len() - 1]
-                    .iter()
-                    .any(|&c| matches!(c, 91 | 93)))
-        {
-            return Some(end);
-        }
-    }
-    None
 }
 
 fn block_start(s: &[u16]) -> Option<usize> {
@@ -436,20 +414,6 @@ mod tests {
             "[]:target",
         ] {
             assert!(!promotion_rejected(&text(source)), "{source}");
-        }
-    }
-
-    #[test]
-    fn captions_select_the_first_complete_label_suffix() {
-        for (source, expected) in [
-            ("[a][id]", 2),
-            ("[a][id][custom]", 6),
-            ("[a][!]", 2),
-            ("[a][]", 4),
-            ("[]]", 2),
-            ("[a]]\u{a0}", 3),
-        ] {
-            assert_eq!(caption_value_end(&text(source)), Some(expected), "{source}");
         }
     }
 }

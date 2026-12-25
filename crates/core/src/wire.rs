@@ -4,6 +4,7 @@ use std::borrow::Cow;
 const TABLE_FORMAT: usize = 1;
 
 /// 验证版协议：小端整数和带长度的 UTF-16 文本，所有边界在解码时检查。
+#[derive(Default)]
 pub struct Output(pub Vec<u8>);
 impl Output {
     pub fn new() -> Self {
@@ -131,10 +132,13 @@ impl<'a> Input<'a> {
     }
     pub fn count(&mut self) -> Result<usize, String> {
         let n = self.number()?;
-        if n > self.bytes.len() {
+        if n > self.bytes.len() - self.offset {
             return Err("request count exceeds buffer".into());
         }
         Ok(n)
+    }
+    pub fn capacity(&self, count: usize, min_entry_bytes: usize) -> usize {
+        count.min((self.bytes.len() - self.offset) / min_entry_bytes)
     }
     pub fn text(&mut self) -> Result<Text, String> {
         Ok(self.borrowed_text()?.into_owned())

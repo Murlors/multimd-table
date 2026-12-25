@@ -249,8 +249,36 @@ test("caption sides and representable normalized IDs survive", () => {
     { value: "caption", side: "top", id: "Mixed-Case" },
     { value: "caption\nnext", side: "top" },
     { value: "first][looks_like_id", side: "top" },
+    { value: "a] [b", side: "top" },
+    { value: "a[b", side: "top" },
+    { value: "a]", side: "top" },
+    { value: "foo\\", side: "top" },
   ])
     expect(() => stringifyTable({ ...basic(), caption: caption as any })).toThrow(RangeError);
+});
+
+test("multiline rowspan markers on later lines and head delimiter lines round-trip safely", () => {
+  roundTrip({
+    columns: [{ align: null }],
+    sections: [
+      {
+        kind: "body",
+        rows: [
+          { cells: [{ column: 0, value: "above" }] },
+          { cells: [{ column: 0, value: "\n^^", block: true }] },
+        ],
+      },
+    ],
+  });
+  for (const value of ["Title\n---", "---\n==="]) {
+    roundTrip({
+      columns: [{ align: "right" }],
+      sections: [
+        { kind: "head", rows: [{ cells: [{ column: 0, value, block: true }] }] },
+        { kind: "body", rows: [{ cells: [{ column: 0, value: "body" }] }] },
+      ],
+    });
+  }
 });
 
 test("seeded multi-section tilings retain spans and Markdown semantics (seed 0x51a7)", () => {
@@ -345,13 +373,22 @@ test("invalid grids and nonrepresentable code fail explicitly", () => {
   for (const value of [
     "```\na|b\n```",
     "    code|pipe",
+    " \tcode|pipe",
     "```\ncode  \n```",
     "``a`b|c``",
     "<pre>code  \nnext</pre>",
+    "<code>space \u2028\nnext</code>",
+    "<pre>code\u00a0\nnext</pre>",
+    "<pre>unclosed ",
     "<https://example.com/a|b>",
   ]) {
     const table = basic(value);
     table.sections[0]!.rows[0]!.cells[0]!.block = true;
     expect(() => stringifyTable(table)).toThrow(RangeError);
+  }
+  for (const value of ["<pre>a\n\nb</pre>", "<code>inline </code>"]) {
+    const table = basic(value);
+    table.sections[0]!.rows[0]!.cells[0]!.block = true;
+    roundTrip(table);
   }
 });

@@ -46,9 +46,21 @@ func (t *Text) UnmarshalJSON(data []byte) error {
 				i += 6
 				continue
 			}
-			escapes := map[byte]uint16{'"': '"', '\\': '\\', '/': '/', 'b': '\b', 'f': '\f', 'n': '\n', 'r': '\r', 't': '\t'}
-			c, ok := escapes[data[i+1]]
-			if !ok {
+			var c uint16
+			switch data[i+1] {
+			case '"', '\\', '/':
+				c = uint16(data[i+1])
+			case 'b':
+				c = '\b'
+			case 'f':
+				c = '\f'
+			case 'n':
+				c = '\n'
+			case 'r':
+				c = '\r'
+			case 't':
+				c = '\t'
+			default:
 				return fmt.Errorf("invalid escape")
 			}
 			units = append(units, c)

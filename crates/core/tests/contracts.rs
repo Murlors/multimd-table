@@ -133,3 +133,157 @@ fn ffi_returns_owned_json_preserving_surrogates_and_controls() {
         mm_result_free(response);
     }
 }
+
+#[test]
+fn ffi_tolerates_null_with_zero_length_and_null_frees() {
+    use multimd_table_core::{
+        mm_bounds, mm_free, mm_parse_compact, mm_parse_json, mm_result_free, mm_scanner_free,
+    };
+    unsafe {
+        let json = mm_parse_json(std::ptr::null(), 0, 24);
+        let compact = mm_parse_compact(std::ptr::null(), 0, 24);
+        let bounds = mm_bounds(std::ptr::null(), 0);
+        mm_result_free(json);
+        mm_result_free(compact);
+        mm_result_free(bounds);
+        mm_result_free(std::ptr::null_mut());
+        mm_scanner_free(std::ptr::null_mut());
+        mm_free(std::ptr::null_mut(), 0);
+    }
+}
+
+#[test]
+fn writer_protects_non_first_rowspan_head_delimiters_captions_and_tab_code() {
+    use multimd_table_core::core::Column;
+    use multimd_table_core::writer::{
+        WriteCaption, WriteCell, WriteSection, WriteTable, stringify,
+    };
+    use std::borrow::Cow;
+
+    let full_options = Options(31);
+    let cell = |value: &str, block: bool| WriteCell {
+        column: 0,
+        colspan: 1,
+        rowspan: 1,
+        block,
+        value: Cow::Owned(text(value)),
+    };
+
+    // 非首行唯一 ^^ 必须转义，不能在回读时静默合并到上一行。
+    let rowspan_table = WriteTable {
+        columns: vec![Column {
+            align: 0,
+            wrap: false,
+        }],
+        sections: vec![WriteSection {
+            head: false,
+            rows: vec![vec![cell("above", false)], vec![cell("\n^^", true)]],
+        }],
+        caption: None,
+    };
+    let written = stringify(&rowspan_table).unwrap();
+    let parsed = parse_table(&written, full_options).unwrap();
+    assert_eq!(parsed.sections[0].rows.len(), 2);
+    assert_eq!(
+        parsed.cells[parsed.sections[0].rows[0].cells.start].rowspan,
+        1
+    );
+    assert_eq!(parsed.sections[0].rows[1].cells.len(), 1);
+
+    // 多行表头末行形似分隔行时不能截断表头或丢失列对齐。
+    for value in ["Title\n---", "---\n==="] {
+        let head_table = WriteTable {
+            columns: vec![Column {
+                align: 3,
+                wrap: false,
+            }],
+            sections: vec![
+                WriteSection {
+                    head: true,
+                    rows: vec![vec![cell(value, true)]],
+                },
+                WriteSection {
+                    head: false,
+                    rows: vec![vec![cell("body", false)]],
+                },
+            ],
+            caption: None,
+        };
+        let written = stringify(&head_table).unwrap();
+        let parsed = parse_table(&written, full_options).unwrap();
+        assert_eq!(parsed.columns[0].align, 3, "{value}");
+        assert_eq!(parsed.sections.len(), 2, "{value}");
+        assert_eq!(parsed.sections[1].rows.len(), 1, "{value}");
+    }
+
+    // 括号失配、末尾反斜杠或空格分隔的伪标签必须显式拒绝。
+    for bad_caption in ["a] [b", "a[b", "a]", "foo\\"] {
+        let table = WriteTable {
+            columns: vec![Column {
+                align: 0,
+                wrap: false,
+            }],
+            sections: vec![WriteSection {
+                head: false,
+                rows: vec![vec![cell("x", false)]],
+            }],
+            caption: Some(WriteCaption {
+                value: Cow::Owned(text(bad_caption)),
+                id: None,
+                bottom: false,
+            }),
+        };
+        assert!(stringify(&table).is_err(), "{bad_caption}");
+    }
+
+    // 1–3 空格加 Tab 按四列制表位展开为缩进代码块，含管道时须拒绝。
+    for indented in [" \tcode|pipe", "  \tcode|pipe", "   \tcode|pipe"] {
+        let table = WriteTable {
+            columns: vec![Column {
+                align: 0,
+                wrap: false,
+            }],
+            sections: vec![WriteSection {
+                head: false,
+                rows: vec![vec![cell(indented, true)]],
+            }],
+            caption: None,
+        };
+        assert!(stringify(&table).is_err(), "{indented}");
+    }
+
+    // Raw HTML 中任何物理行尾（含 Unicode 空白与未闭合行尾）不可保真时须拒绝，空行与闭合内尾空格允许保留。
+    for bad_html in [
+        "<code>space \u{2028}\nnext</code>",
+        "<pre>line\u{00a0}\nnext</pre>",
+        "<pre>unclosed ",
+        "<pre>unclosed\u{3000}",
+    ] {
+        let table = WriteTable {
+            columns: vec![Column {
+                align: 0,
+                wrap: false,
+            }],
+            sections: vec![WriteSection {
+                head: false,
+                rows: vec![vec![cell(bad_html, true)]],
+            }],
+            caption: None,
+        };
+        assert!(stringify(&table).is_err(), "{bad_html:?}");
+    }
+    for good_html in ["<pre>a\n\nb</pre>", "<code>inline </code>"] {
+        let table = WriteTable {
+            columns: vec![Column {
+                align: 0,
+                wrap: false,
+            }],
+            sections: vec![WriteSection {
+                head: false,
+                rows: vec![vec![cell(good_html, true)]],
+            }],
+            caption: None,
+        };
+        assert!(stringify(&table).is_ok(), "{good_html:?}");
+    }
+}
