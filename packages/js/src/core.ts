@@ -27,7 +27,9 @@ export type TableScanner = {
   /** Feed a single source line without line endings; `offset` is a nonnegative safe integer in UTF-16 code units. */
   push(source: string, offset: number): boolean;
   finish(): import("./types.js").Table | null;
-  /** Idempotently release native state; subsequent `push` or `finish` calls throw, while existing snapshots remain valid. */
+  /** Reset scanner state for a new table while preserving allocated native buffers; throws if already disposed. */
+  reset(): void;
+  /** Idempotently release native state; subsequent `push`, `finish`, or `reset` calls throw, while existing snapshots remain valid. */
   dispose(): void;
 } & ScannerDisposable;
 

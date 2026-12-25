@@ -59,6 +59,16 @@ impl<'a> Scanner<'a> {
             end_offset: 0,
         }
     }
+    pub fn reset(&mut self) {
+        self.phase = Phase::Start;
+        self.columns = None;
+        self.groups.clear();
+        self.bounds.clear();
+        self.continuation = false;
+        self.caption = None;
+        self.first_offset = None;
+        self.end_offset = 0;
+    }
     pub fn committed(&self) -> bool {
         matches!(
             self.phase,

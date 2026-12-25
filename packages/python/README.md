@@ -61,8 +61,10 @@ with TableScanner(rowspan=True) as scanner:
 
 `accepted`, `committed` and `finished` have the same meanings as in JavaScript.
 `scanner.options` is a mutable dictionary, affecting subsequent pushes and snapshots.
+`reset()` clears scanner state and retained lines while keeping the native buffer
+and `options` intact for scanning another table without reallocating.
 Disposal releases native state and retained input. Existing snapshots remain valid;
-subsequent `push()` and `finish()` raise `RuntimeError`.
+subsequent `push()`, `finish()`, and `reset()` raise `RuntimeError`.
 
 ## Source positions
 

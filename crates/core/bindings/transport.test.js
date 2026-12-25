@@ -119,6 +119,8 @@ function binding(response, options) {
   const memory = { buffer: new ArrayBuffer(65536) };
   new Uint8Array(memory.buffer, 1, response.length).set(response);
   const freed = [];
+  let newCalls = 0;
+  const resetCalls = [];
   const exports = {
     memory,
     mm_alloc: () => 1024,
@@ -128,8 +130,12 @@ function binding(response, options) {
     mm_result_ptr: () => 1,
     mm_result_len: () => response.length,
     mm_result_free: (pointer) => freed.push(["result", pointer]),
-    mm_scanner_new: () => 99,
+    mm_scanner_new: () => {
+      newCalls++;
+      return 99;
+    },
     mm_scanner_options: () => {},
+    mm_scanner_reset: (pointer) => resetCalls.push(pointer),
     mm_scanner_push: () => 7,
     mm_scanner_finish_compact: () => 7,
     mm_scanner_free: (pointer) => freed.push(["scanner", pointer]),
@@ -138,7 +144,15 @@ function binding(response, options) {
   };
   const instance = { exports };
   const core = createCore(instance, options);
-  return { core, profiler: createProfiler(instance, core, options), freed, memory, exports };
+  return {
+    core,
+    profiler: createProfiler(instance, core, options),
+    freed,
+    resetCalls,
+    getNewCalls: () => newCalls,
+    memory,
+    exports,
+  };
 }
 
 test("input transport writes exact little-endian UTF-16 including empty input and isolated surrogates", () => {
@@ -267,4 +281,29 @@ test("diagnostic responses remain borrowed until the probe releases model and in
     ["model", 99],
     ["input", 1024, 6],
   ]);
+});
+
+test("scanner reset reuses the native handle and line buffer until dispose", () => {
+  const { core, freed, resetCalls, getNewCalls } = binding(words(0));
+  const scanner = new core.TableScanner();
+  try {
+    scanner.reset();
+    expect(getNewCalls()).toBe(0);
+    expect(resetCalls).toEqual([]);
+    expect(scanner.push("A|B", 0)).toBe(true);
+    expect(getNewCalls()).toBe(1);
+    expect([scanner.accepted, scanner.committed, scanner.finished]).toEqual([true, true, false]);
+    scanner.reset();
+    expect(resetCalls).toEqual([99]);
+    expect(freed).toEqual([]);
+    expect([scanner.accepted, scanner.committed, scanner.finished]).toEqual([false, false, false]);
+    expect(scanner.finish()).toBeNull();
+    expect(scanner.push("C|D", 10)).toBe(true);
+    expect(getNewCalls()).toBe(1);
+    expect(freed).toEqual([]);
+  } finally {
+    scanner.dispose();
+  }
+  expect(freed).toContainEqual(["scanner", 99]);
+  expect(() => scanner.reset()).toThrow("Scanner is disposed");
 });

@@ -165,6 +165,19 @@ impl TableScanner {
         };
         model::table(py, table.as_ref(), Source::new(&self.source, offsets))
     }
+    /// Reset scanner state for a new table while preserving allocated native buffers; raises if already disposed.
+    fn reset(&mut self) -> PyResult<()> {
+        let inner = self
+            .inner
+            .as_mut()
+            .ok_or_else(|| PyRuntimeError::new_err("Scanner is disposed"))?;
+        inner.reset();
+        self.source.clear();
+        self.offsets.clear();
+        self.remap = false;
+        self.bits = 0;
+        Ok(())
+    }
     /// Explicitly and idempotently release native state and buffered source text; existing snapshots remain valid.
     fn dispose(&mut self) {
         self.inner = None;

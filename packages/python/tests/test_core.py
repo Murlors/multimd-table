@@ -102,9 +102,43 @@ class CoreTests(unittest.TestCase):
         scanner.dispose()
         self.assertTrue(scanner.disposed)
         self.assertEqual(first["sections"][0]["rows"][0]["cells"][0]["value"], "A")
-        for action in [lambda: scanner.push("x|y", 0), scanner.finish, scanner.__enter__]:
+        for action in [lambda: scanner.push("x|y", 0), scanner.finish, scanner.reset, scanner.__enter__]:
             with self.assertRaises(RuntimeError):
                 action()
+
+    def test_scanner_reset_reuses_state_and_preserves_snapshots(self):
+        with TableScanner(rowspan=True) as scanner:
+            scanner.reset()
+            self.assertIsNone(scanner.finish())
+            for line, offset in [("[First]", 100), ("A|B", 108), ("-|-", 112), ("x|y", 116), ("^^|z", 120)]:
+                self.assertTrue(scanner.push(line, offset))
+            first = scanner.finish()
+            first_copy = copy.deepcopy(first)
+            self.assertEqual(first["caption"]["value"], "First")
+            self.assertEqual(first["sections"][1]["rows"][0]["cells"][0]["rowspan"], 2)
+
+            scanner.reset()
+            self.assertEqual((scanner.accepted, scanner.committed, scanner.finished), (False, False, False))
+            self.assertIsNone(scanner.finish())
+
+            scanner.options["rowspan"] = False
+            scanner.options["headerless"] = True
+            for line, offset in [("-|-", 10), ("p|q", 14), ("^^|r", 18), ("[Bottom]", 23)]:
+                self.assertTrue(scanner.push(line, offset))
+            self.assertTrue(scanner.finished)
+            second = scanner.finish()
+            self.assertEqual(second["caption"]["side"], "bottom")
+            self.assertEqual(second["sections"][0]["rows"][1]["cells"][0]["value"], "^^")
+            self.assertEqual(second["range"], {"start": 10, "end": 31})
+
+            scanner.reset()
+            self.assertEqual((scanner.accepted, scanner.committed, scanner.finished), (False, False, False))
+            for line, offset in [("H|V", 0), ("-|-", 4), ("1|2", 8)]:
+                self.assertTrue(scanner.push(line, offset))
+            self.assertEqual([c["value"] for c in scanner.finish()["sections"][1]["rows"][0]["cells"]], ["1", "2"])
+            self.assertEqual(first, first_copy)
+        with self.assertRaises(RuntimeError):
+            scanner.reset()
 
     def test_scanner_rejection_closed_and_offset_validation(self):
         with TableScanner() as scanner:

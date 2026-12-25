@@ -17,6 +17,7 @@ with TableScanner(**options) as scanner:
     scanner.options["rowspan"] = False
     assert_type(scanner.push("a|b", 0), bool)
     assert_type(scanner.finish(), Table | None)
+    assert_type(scanner.reset(), None)
 
 written: WriteTable = {
     "columns": [{"align": None}],

@@ -153,6 +153,16 @@ pub unsafe extern "C" fn mm_scanner_options(scanner: *mut Scanner<'static>, flag
         (*scanner).options = Options(flags);
     }
 }
+/// Reset scanner state while preserving allocated internal buffers for reuse.
+///
+/// # Safety
+/// `scanner` must be a valid, unfreed mutable pointer returned by [`mm_scanner_new`] with no concurrent aliasing.
+#[cfg_attr(feature = "c-abi", unsafe(no_mangle))]
+pub unsafe extern "C" fn mm_scanner_reset(scanner: *mut Scanner<'static>) {
+    unsafe {
+        (*scanner).reset();
+    }
+}
 /// Free an incremental scanner instance.
 ///
 /// # Safety

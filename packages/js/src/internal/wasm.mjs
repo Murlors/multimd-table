@@ -158,7 +158,7 @@ export function createCore(instance, { copyUtf16 } = {}) {
     }
     finish() {
       if (this.state.disposed) throw new Error("Scanner is disposed");
-      if (!this.state.pointer) return null;
+      if (!this.state.pointer || !this.accepted) return null;
       this.configure();
       const parts = this.parts;
       let index = 0;
@@ -213,6 +213,14 @@ export function createCore(instance, { copyUtf16 } = {}) {
         }
       }
       return table;
+    }
+    reset() {
+      if (this.state.disposed) throw new Error("Scanner is disposed");
+      if (this.state.pointer) api.mm_scanner_reset(this.state.pointer);
+      this.bits = 0;
+      this.position = 0;
+      this.remap = false;
+      this.parts.length = 0;
     }
     dispose() {
       release(this.state);

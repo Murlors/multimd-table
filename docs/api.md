@@ -38,10 +38,15 @@ to compact table-local positions internally. Invalid offsets throw `RangeError`.
 `finish()` returns an independent snapshot or `null`. It does not close the
 scanner; repeated snapshots and further input are permitted.
 
+`reset()` clears scanner state, flags, and retained source lines while keeping
+the native scanner handle, line buffer, and `options` intact so one instance can
+be reused across multiple tables without repeated WASM allocation. Existing
+snapshots stay independent. Calling `reset()` after `dispose()` throws.
+
 Call `dispose()` in `finally` after the last use (or use `using scanner = new TableScanner(...)`
 in runtimes with `Symbol.dispose`). Disposal is idempotent, releases
 the native scanner and retained source lines, and leaves previous models intact.
-Further `push` or `finish` calls throw. The adapters handle this lifetime for
+Further `push`, `finish`, or `reset` calls throw. The adapters handle this lifetime for
 their own scanners; direct users must not depend on garbage collection for timely
 release of WASM memory.
 

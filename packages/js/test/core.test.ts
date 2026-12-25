@@ -410,3 +410,59 @@ test("expanded sections preserve origin identity, holes and section boundaries",
     }),
   ).toThrow(RangeError);
 });
+
+test("scanner reset reuses native state across tables while preserving snapshots", () => {
+  const scanner = new TableScanner({ rowspan: true, multiline: true });
+  try {
+    scanner.reset();
+    expect(scanner.finish()).toBeNull();
+
+    const base = 0x1_0000_0000;
+    for (const [line, offset] of [
+      ["[First]", base],
+      ["A|B", base + 8],
+      ["-|-", base + 12],
+      ["x|y", base + 16],
+      ["^^|z", base + 20],
+    ] as const)
+      expect(scanner.push(line, offset)).toBe(true);
+    const first = scanner.finish()!;
+    const firstSnapshot = structuredClone(first);
+    expect(first.caption?.value).toBe("First");
+    expect(first.sections[1]!.rows[0]!.cells[0]!.rowspan).toBe(2);
+    expect(first.range.start).toBe(base);
+
+    scanner.reset();
+    expect([scanner.accepted, scanner.committed, scanner.finished]).toEqual([false, false, false]);
+    expect(scanner.finish()).toBeNull();
+
+    scanner.options.rowspan = false;
+    scanner.options.headerless = true;
+    for (const [line, offset] of [
+      ["-|-", 10],
+      ["p|q", 14],
+      ["^^|r", 18],
+      ["[Bottom]", 23],
+    ] as const)
+      expect(scanner.push(line, offset)).toBe(true);
+    expect(scanner.finished).toBe(true);
+    const second = scanner.finish()!;
+    expect(second.caption).toMatchObject({ value: "Bottom", side: "bottom" });
+    expect(second.sections).toHaveLength(1);
+    expect(second.sections[0]!.rows[1]!.cells[0]!.value).toBe("^^");
+    expect(second.range).toEqual({ start: 10, end: 31 });
+
+    // Resetting a closed scanner reopens it for another table without touching prior snapshots.
+    scanner.reset();
+    expect([scanner.accepted, scanner.committed, scanner.finished]).toEqual([false, false, false]);
+    expect(scanner.push("H|V", 0)).toBe(true);
+    expect(scanner.push("-|-", 4)).toBe(true);
+    expect(scanner.push("1|2", 8)).toBe(true);
+    const third = scanner.finish()!;
+    expect(third.sections[1]!.rows[0]!.cells.map((cell) => cell.value)).toEqual(["1", "2"]);
+    expect(first).toEqual(firstSnapshot);
+  } finally {
+    scanner.dispose();
+  }
+  expect(() => scanner.reset()).toThrow("Scanner is disposed");
+});
