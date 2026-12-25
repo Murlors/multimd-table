@@ -5,14 +5,18 @@ use multimd_table_core::{
 };
 use pyo3::{
     exceptions::{PyTypeError, PyValueError},
+    intern,
     prelude::*,
     types::{PyBool, PyDict, PyInt, PyList, PyString},
 };
 use std::borrow::Cow;
 
-fn required<'py>(dict: &Bound<'py, PyDict>, name: &str) -> PyResult<Bound<'py, PyAny>> {
-    dict.get_item(name)?
-        .ok_or_else(|| PyValueError::new_err(format!("Missing field '{name}'")))
+fn required<'py>(
+    dict: &Bound<'py, PyDict>,
+    key: &Bound<'py, PyString>,
+) -> PyResult<Bound<'py, PyAny>> {
+    dict.get_item(key)?
+        .ok_or_else(|| PyValueError::new_err(format!("Missing field '{key}'")))
 }
 fn number(value: &Bound<'_, PyAny>) -> PyResult<usize> {
     if value.is_instance_of::<PyBool>() || !value.is_instance_of::<PyInt>() {
@@ -24,11 +28,15 @@ fn number(value: &Bound<'_, PyAny>) -> PyResult<usize> {
         PyValueError::new_err("Writer indices and spans must be between 0 and 2**32 - 1")
     })
 }
-fn optional_number(dict: &Bound<'_, PyDict>, key: &str, default: usize) -> PyResult<usize> {
+fn optional_number<'py>(
+    dict: &Bound<'py, PyDict>,
+    key: &Bound<'py, PyString>,
+    default: usize,
+) -> PyResult<usize> {
     dict.get_item(key)?
         .map_or(Ok(default), |value| number(&value))
 }
-fn boolean(dict: &Bound<'_, PyDict>, key: &str) -> PyResult<bool> {
+fn boolean<'py>(dict: &Bound<'py, PyDict>, key: &Bound<'py, PyString>) -> PyResult<bool> {
     dict.get_item(key)?
         .map_or(Ok(false), |value| value.extract())
 }
@@ -38,14 +46,32 @@ fn string(value: &Bound<'_, PyAny>) -> PyResult<Cow<'static, [u16]>> {
 
 /// 仅转换宿主模型；网格覆盖、合并边界和内容可表示性仍由核心校验。
 pub fn model(table: &Bound<'_, PyDict>) -> PyResult<WriteTable<'static>> {
-    let mut columns = Vec::new();
-    for column in required(table, "columns")?.cast::<PyList>()? {
+    let py = table.py();
+    let k_columns = intern!(py, "columns");
+    let k_align = intern!(py, "align");
+    let k_wrap = intern!(py, "wrap");
+    let k_sections = intern!(py, "sections");
+    let k_kind = intern!(py, "kind");
+    let k_rows = intern!(py, "rows");
+    let k_cells = intern!(py, "cells");
+    let k_column = intern!(py, "column");
+    let k_colspan = intern!(py, "colspan");
+    let k_rowspan = intern!(py, "rowspan");
+    let k_block = intern!(py, "block");
+    let k_value = intern!(py, "value");
+    let k_caption = intern!(py, "caption");
+    let k_id = intern!(py, "id");
+    let k_side = intern!(py, "side");
+
+    let column_list = required(table, k_columns)?.cast_into::<PyList>()?;
+    let mut columns = Vec::with_capacity(column_list.len());
+    for column in column_list {
         let column = column.cast::<PyDict>()?;
-        let value = required(column, "align")?;
+        let value = required(column, k_align)?;
         let align = if value.is_none() {
             0
         } else {
-            match value.extract::<String>()?.as_str() {
+            match value.cast::<PyString>()?.to_str()? {
                 "left" => 1,
                 "center" => 2,
                 "right" => 3,
@@ -54,13 +80,14 @@ pub fn model(table: &Bound<'_, PyDict>) -> PyResult<WriteTable<'static>> {
         };
         columns.push(Column {
             align,
-            wrap: boolean(column, "wrap")?,
+            wrap: boolean(column, k_wrap)?,
         });
     }
-    let mut sections = Vec::new();
-    for section in required(table, "sections")?.cast::<PyList>()? {
+    let section_list = required(table, k_sections)?.cast_into::<PyList>()?;
+    let mut sections = Vec::with_capacity(section_list.len());
+    for section in section_list {
         let section = section.cast::<PyDict>()?;
-        let head = match required(section, "kind")?.extract::<String>()?.as_str() {
+        let head = match required(section, k_kind)?.cast::<PyString>()?.to_str()? {
             "head" => true,
             "body" => false,
             _ => {
@@ -69,29 +96,31 @@ pub fn model(table: &Bound<'_, PyDict>) -> PyResult<WriteTable<'static>> {
                 ));
             }
         };
-        let mut rows = Vec::new();
-        for row in required(section, "rows")?.cast::<PyList>()? {
+        let row_list = required(section, k_rows)?.cast_into::<PyList>()?;
+        let mut rows = Vec::with_capacity(row_list.len());
+        for row in row_list {
             let row = row.cast::<PyDict>()?;
-            let mut cells = Vec::new();
-            for cell in required(row, "cells")?.cast::<PyList>()? {
+            let cell_list = required(row, k_cells)?.cast_into::<PyList>()?;
+            let mut cells = Vec::with_capacity(cell_list.len());
+            for cell in cell_list {
                 let cell = cell.cast::<PyDict>()?;
                 cells.push(WriteCell {
-                    column: number(&required(cell, "column")?)?,
-                    colspan: optional_number(cell, "colspan", 1)?,
-                    rowspan: optional_number(cell, "rowspan", 1)?,
-                    block: boolean(cell, "block")?,
-                    value: string(&required(cell, "value")?)?,
+                    column: number(&required(cell, k_column)?)?,
+                    colspan: optional_number(cell, k_colspan, 1)?,
+                    rowspan: optional_number(cell, k_rowspan, 1)?,
+                    block: boolean(cell, k_block)?,
+                    value: string(&required(cell, k_value)?)?,
                 });
             }
             rows.push(cells);
         }
         sections.push(WriteSection { head, rows });
     }
-    let caption = match table.get_item("caption")? {
+    let caption = match table.get_item(k_caption)? {
         Some(value) if !value.is_none() => {
             let caption = value.cast::<PyDict>()?;
             let id = caption
-                .get_item("id")?
+                .get_item(k_id)?
                 .map(|value| {
                     if value.is_none() {
                         Ok(None)
@@ -100,7 +129,7 @@ pub fn model(table: &Bound<'_, PyDict>) -> PyResult<WriteTable<'static>> {
                     }
                 })
                 .transpose()?;
-            let bottom = match required(caption, "side")?.extract::<String>()?.as_str() {
+            let bottom = match required(caption, k_side)?.cast::<PyString>()?.to_str()? {
                 "top" => false,
                 "bottom" => true,
                 _ => {
@@ -110,7 +139,7 @@ pub fn model(table: &Bound<'_, PyDict>) -> PyResult<WriteTable<'static>> {
                 }
             };
             Some(WriteCaption {
-                value: string(&required(caption, "value")?)?,
+                value: string(&required(caption, k_value)?)?,
                 id,
                 bottom,
             })

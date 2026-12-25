@@ -37,14 +37,18 @@ def multimd_table_plugin(md: MarkdownIt, **options: Unpack[Options]) -> None:
                 indent += 1
         return False
 
+    def has_terminator(state: StateBlock, line: int, end: int) -> bool:
+        return any(
+            rule is not table_rule and rule(state, line, end, True)
+            for rule in state.md.block.ruler.getRules("paragraph")
+        )
+
     def table_rule(state: StateBlock, start: int, end: int, silent: bool) -> bool:
         if start + 2 > end:
             return False
-        terminators = [rule for rule in state.md.block.ruler.getRules("paragraph")
-                       if rule is not table_rule]
         pos = state.bMarks[start] + state.tShift[start]
         first = state.src[pos:pos + 1]
-        if first in ("`", "~", "<") and any(rule(state, start, end, True) for rule in terminators):
+        if first in ("`", "~", "<") and has_terminator(state, start, end):
             return False
         failed = failures.get(state)
         if failed and failed[0] == state.src and context(state, start, end) in failed[1]:
@@ -65,15 +69,15 @@ def multimd_table_plugin(md: MarkdownIt, **options: Unpack[Options]) -> None:
                     if not scanner.committed and not continued and not next_continued:
                         if tab_code_indent(state, line):
                             break
-                        if line > start and any(rule(state, line, end, True) for rule in terminators):
+                        if line > start and has_terminator(state, line, end):
                             break
                     if not scanner.push(value, offset):
                         break
                     if silent and scanner.accepted:
                         return True
                     offsets.append(offset)
-                    # Python 字符索引与核心 UTF-16 坐标分开；包含孤立代理项时也不丢失内容。
-                    offset += len(value.encode("utf-16-le", "surrogatepass")) // 2 + 1
+                    # 仅用于内部行号反查；单调上界避免对每行重复执行 UTF-16 编码。
+                    offset += len(value) + 1 if value.isascii() else len(value) * 2 + 1
                     continued = next_continued
                     if scanner.finished:
                         break
@@ -139,8 +143,8 @@ def multimd_table_plugin(md: MarkdownIt, **options: Unpack[Options]) -> None:
                             if nested.map:
                                 begin, finish = nested.map
                                 first_span = segments[begin] if begin < len(segments) else cell["range"]
-                                last = min(finish, len(segments)) - 1
-                                last_start = segments[last]["start"] if last >= 0 else cell["range"]["end"]
+                                last = max(begin, min(finish, len(segments)) - 1)
+                                last_start = segments[last]["start"] if last < len(segments) else cell["range"]["end"]
                                 nested.map = [line_at(first_span["start"]), line_at(last_start) + 1]
                             state.tokens.append(nested)
                     else:

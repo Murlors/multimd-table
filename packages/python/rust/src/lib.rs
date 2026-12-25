@@ -34,14 +34,7 @@ fn parse_table(
     let source = text::from_python(source)?;
     let options = flags([multiline, rowspan, headerless, multibody, autolabel]);
     let table = py.detach(|| core::parse_table(&source, options));
-    model::table(
-        py,
-        table.as_ref(),
-        model::Source {
-            units: &source,
-            offsets: &[],
-        },
-    )
+    model::table(py, table.as_ref(), model::Source::new(&source, &[]))
 }
 
 /// 返回未被转义或代码片段遮蔽的管道边界，坐标按 UTF-16 单元计数。

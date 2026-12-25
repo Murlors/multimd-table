@@ -7,17 +7,10 @@ use multimd_table_core::core::{Options, Scanner};
 use pyo3::{
     class::gc::{PyTraverseError, PyVisit},
     exceptions::{PyRuntimeError, PyValueError},
+    intern,
     prelude::*,
     types::{PyAny, PyBool, PyDict, PyInt, PyString},
 };
-
-const NAMES: [&str; 5] = [
-    "multiline",
-    "rowspan",
-    "headerless",
-    "multibody",
-    "autolabel",
-];
 
 #[pyclass(module = "multimd_table", name = "TableScanner")]
 pub struct TableScanner {
@@ -25,6 +18,7 @@ pub struct TableScanner {
     options: Option<Py<PyDict>>,
     source: Vec<u16>,
     offsets: Vec<(usize, usize)>,
+    remap: bool,
     bits: u32,
 }
 impl TableScanner {
@@ -34,11 +28,18 @@ impl TableScanner {
             .as_ref()
             .ok_or_else(|| PyRuntimeError::new_err("Scanner is disposed"))?
             .bind(py);
+        let keys = [
+            intern!(py, "multiline"),
+            intern!(py, "rowspan"),
+            intern!(py, "headerless"),
+            intern!(py, "multibody"),
+            intern!(py, "autolabel"),
+        ];
         let mut bits = 0;
-        for (index, name) in NAMES.iter().enumerate() {
+        for (index, key) in keys.iter().enumerate() {
             let value = options
-                .get_item(name)?
-                .ok_or_else(|| PyValueError::new_err(format!("Missing option '{name}'")))?;
+                .get_item(key)?
+                .ok_or_else(|| PyValueError::new_err(format!("Missing option '{key}'")))?;
             bits |= u32::from(value.extract::<bool>()?) << index;
         }
         self.inner
@@ -63,14 +64,22 @@ impl TableScanner {
     ) -> PyResult<Self> {
         let settings = [multiline, rowspan, headerless, multibody, autolabel];
         let options = PyDict::new(py);
-        for (name, value) in NAMES.iter().zip(settings) {
-            options.set_item(name, value)?;
+        let keys = [
+            intern!(py, "multiline"),
+            intern!(py, "rowspan"),
+            intern!(py, "headerless"),
+            intern!(py, "multibody"),
+            intern!(py, "autolabel"),
+        ];
+        for (key, value) in keys.iter().zip(settings) {
+            options.set_item(key, value)?;
         }
         Ok(Self {
             inner: Some(Scanner::new(flags(settings))),
             options: Some(options.unbind()),
             source: Vec::new(),
             offsets: Vec::new(),
+            remap: false,
             bits: 0,
         })
     }
@@ -138,6 +147,7 @@ impl TableScanner {
         self.bits = inner.flags();
         if accepted {
             self.offsets.push((local, offset));
+            self.remap |= local != offset;
             self.source.extend_from_slice(&line);
             self.source.push(10);
         }
@@ -146,21 +156,21 @@ impl TableScanner {
     /// 返回独立快照，不结束扫描；后续 push 不修改已经返回的模型。
     fn finish(&mut self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         self.configure(py)?;
-        let table = self.inner.as_ref().unwrap().finish();
-        model::table(
-            py,
-            table.as_ref(),
-            Source {
-                units: &self.source,
-                offsets: &self.offsets,
-            },
-        )
+        let inner = self.inner.as_ref().unwrap();
+        let table = py.detach(|| inner.finish());
+        let offsets = if self.remap {
+            self.offsets.as_slice()
+        } else {
+            &[]
+        };
+        model::table(py, table.as_ref(), Source::new(&self.source, offsets))
     }
     /// 显式、幂等释放原生状态和源文本；已有快照继续有效。
     fn dispose(&mut self) {
         self.inner = None;
         self.source = Vec::new();
         self.offsets = Vec::new();
+        self.remap = false;
     }
     fn __enter__(slf: PyRef<'_, Self>) -> PyResult<PyRef<'_, Self>> {
         if slf.disposed() {

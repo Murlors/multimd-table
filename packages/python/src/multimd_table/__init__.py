@@ -25,10 +25,14 @@ defaults: Mapping[str, bool] = MappingProxyType({
 def expand_section(section: Section) -> list[list[ExpandedCell | None]]:
     """展开单个分区的合并单元格；origin 保留输入单元格身份，空洞为 None。"""
     rows = section["rows"]
-    width = max(
-        (cell["column"] + cell["colspan"] for row in rows for cell in row["cells"]),
-        default=0,
-    )
+    width = 0
+    for row in rows:
+        for cell in row["cells"]:
+            if cell["column"] < 0:
+                raise ValueError("Column index must be nonnegative")
+            end = cell["column"] + cell["colspan"]
+            if end > width:
+                width = end
     grid: list[list[ExpandedCell | None]] = [[None] * width for _ in rows]
     for row_index, row in enumerate(rows):
         for cell in row["cells"]:

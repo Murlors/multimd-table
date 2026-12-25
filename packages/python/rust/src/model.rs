@@ -6,6 +6,7 @@ use pyo3::{
     prelude::*,
     types::{PyDict, PyList},
 };
+use std::cell::Cell;
 
 // 对象字段在一个位置直写；固定键由 PyO3 缓存，避免每个单元格重复分配。
 macro_rules! object {
@@ -20,23 +21,40 @@ macro_rules! object {
 pub struct Source<'a> {
     pub units: &'a [u16],
     pub offsets: &'a [(usize, usize)],
+    cursor: Cell<usize>,
 }
-impl Source<'_> {
+impl<'a> Source<'a> {
+    pub fn new(units: &'a [u16], offsets: &'a [(usize, usize)]) -> Self {
+        Self {
+            units,
+            offsets,
+            cursor: Cell::new(0),
+        }
+    }
     fn translate(&self, position: usize) -> PyResult<usize> {
         if self.offsets.is_empty() {
             return Ok(position);
         }
-        let index = self
-            .offsets
-            .partition_point(|&(local, _)| local <= position)
-            .saturating_sub(1);
-        let (local, external) = self.offsets[index];
-        let end = self
+        let mut index = self.cursor.get();
+        let (mut local, mut external) = self.offsets[index];
+        let mut end = self
             .offsets
             .get(index + 1)
             .map_or(self.units.len() - 1, |&(next, _)| next - 1);
         if position < local || position > end {
-            return Err(PyRuntimeError::new_err("Invalid core source position"));
+            index = self
+                .offsets
+                .partition_point(|&(start, _)| start <= position)
+                .saturating_sub(1);
+            (local, external) = self.offsets[index];
+            end = self
+                .offsets
+                .get(index + 1)
+                .map_or(self.units.len() - 1, |&(next, _)| next - 1);
+            if position < local || position > end {
+                return Err(PyRuntimeError::new_err("Invalid core source position"));
+            }
+            self.cursor.set(index);
         }
         Ok(external + position - local)
     }
