@@ -458,3 +458,13 @@ test("Marked quote frames isolate failure hints, overrides and nested exceptions
   expect(next).toContain('href="/safe"');
   expect(next.match(/<table>/g)).toHaveLength(1);
 });
+
+test("Marked prose without pipes skips scanner work and Unicode whitespace captions still parse", () => {
+  const prose = "# Title\n\nParagraph with [link](https://example.com).\n\n- item 1\n- item 2\n";
+  const result = countScan(prose);
+  expect(result.html).toBe(new Marked().parse(prose, { async: false }));
+  expect(result.calls).toBe(0);
+
+  const unicodeCaption = "\u00a0[Cap]\nA|B\n-|-\nx|y";
+  expect(render(unicodeCaption)).toContain('<caption id="cap">Cap</caption>');
+});

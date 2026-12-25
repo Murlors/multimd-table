@@ -12,7 +12,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ReactMarkdown from "react-markdown";
 import remarkMultimdTable from "../src/remark.js";
-import type { Options } from "../src/core.js";
+import { TableScanner, type Options } from "../src/core.js";
 import {
   astNodes,
   normalizeHtml,
@@ -491,4 +491,24 @@ test("accept filter delegates rejected tables to native GFM in one pass and clea
       },
     });
   expect(() => failing.parse("A|B\n-|-\nx|y")).toThrow("reject budget");
+});
+
+test("prose without pipes skips scanner allocation and captions with Unicode whitespace still parse", () => {
+  // oxlint-disable-next-line typescript/unbound-method -- Spy prototype method temporarily and restore in finally.
+  const push = TableScanner.prototype.push;
+  let calls = 0;
+  TableScanner.prototype.push = function (value, offset) {
+    calls++;
+    return push.call(this, value, offset);
+  };
+  try {
+    const prose =
+      "# Title\n\nFirst paragraph with [link](https://example.com).\n\n- item 1\n- item 2\n";
+    expect(render(prose)).toBe(String(baseProcessor().processSync(prose)));
+    expect(calls).toBe(0);
+  } finally {
+    TableScanner.prototype.push = push;
+  }
+  const unicodeCaption = "\u00a0[Cap]\nA|B\n-|-\nx|y";
+  expect(render(unicodeCaption)).toContain('<caption id="cap">Cap</caption>');
 });

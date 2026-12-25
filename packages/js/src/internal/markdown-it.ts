@@ -1,13 +1,25 @@
 import type { MarkdownIt, StateBlock, Token } from "markdown-it";
 import type { Options, Range } from "../core.js";
 
+/** Return whether `source[start..end)` contains `|` or `[` (the only characters that can start a MultiMarkdown table line). */
+function lineCanStartTable(source: string, start: number, end: number): boolean {
+  for (let i = start; i < end; i++) {
+    const code = source.charCodeAt(i);
+    if (code === 124 || code === 91) return true;
+  }
+  return false;
+}
+
 /** Create the shared markdown-it plugin implementation for the default runtime and workerd entry points. */
 export function createMarkdownItPlugin(
   TableScanner: typeof import("../core.js").TableScanner,
 ): (md: MarkdownIt, options?: Options) => void {
   return function markdownItMultimdTable(md: MarkdownIt, options: Options = {}): void {
     const settings = { ...options };
-    const failures = new WeakMap<StateBlock, { source: string; lines: Set<string> }>();
+    const failures = new WeakMap<
+      StateBlock,
+      { source: string; hasPipe: boolean; lines: Set<string> }
+    >();
     const context = (state: StateBlock, line: number, endLine: number): string =>
       [
         line,
@@ -48,20 +60,23 @@ export function createMarkdownItPlugin(
       silent: boolean,
     ): boolean {
       if (startLine + 2 > endLine) return false;
-      const first = state.src[state.bMarks[startLine]! + state.tShift[startLine]!];
+      let cache = failures.get(state);
+      if (!cache || cache.source !== state.src) {
+        cache = { source: state.src, hasPipe: state.src.includes("|"), lines: new Set() };
+        failures.set(state, cache);
+      }
+      if (!cache.hasPipe) return false;
+      const pos = state.bMarks[startLine]! + state.tShift[startLine]!;
+      const lineEnd = state.eMarks[startLine]!;
+      if (!lineCanStartTable(state.src, pos, lineEnd)) return false;
+      const first = state.src[pos];
       // Defer only fenced code and HTML openers to the host; lists, headings, etc. remain valid pipe table headers.
       if (
         (first === "`" || first === "~" || first === "<") &&
         hasTerminator(state, startLine, endLine)
       )
         return false;
-      const failed = failures.get(state);
-      if (
-        failed &&
-        failed.source === state.src &&
-        failed.lines.has(context(state, startLine, endLine))
-      )
-        return false;
+      if (cache.lines.has(context(state, startLine, endLine))) return false;
 
       const scanner = new TableScanner(settings);
       try {
@@ -100,14 +115,9 @@ export function createMarkdownItPlugin(
 
         if (!scanner.accepted) {
           if (!scanner.committed && lineOffsets.length) {
-            const cache =
-              failed?.source === state.src
-                ? failed
-                : { source: state.src, lines: new Set<string>() };
             // Suffixes of a scanned run without a separator cannot form a table either; re-evaluate if a container changes line markers.
             for (let index = 0; index < lineOffsets.length; index++)
               cache.lines.add(context(state, startLine + index, endLine));
-            failures.set(state, cache);
           }
           return false;
         }

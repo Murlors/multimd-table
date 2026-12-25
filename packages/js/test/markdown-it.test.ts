@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import MarkdownIt from "markdown-it";
 import markdownItMultimdTable from "../src/markdown-it.js";
-import type { Options } from "../src/core.js";
+import { TableScanner, type Options } from "../src/core.js";
 import { normalizeHtml, registerAdapterCases, registerHostParityCases } from "./helpers.js";
 
 const render = (source: string, options?: Options) =>
@@ -197,4 +197,20 @@ test("markdown-it silent mode, endLine bounds and linear invalid-paragraph scans
   const invalid = Array.from({ length: lines }, (_, index) => `row ${index}|literal`).join("\n");
   expect(probe.render(invalid)).toBe(new MarkdownIt().render(invalid));
   expect(reads).toBeLessThanOrEqual(lines * 3);
+
+  // oxlint-disable-next-line typescript/unbound-method -- Spy prototype method temporarily and restore in finally.
+  const push = TableScanner.prototype.push;
+  let calls = 0;
+  TableScanner.prototype.push = function (value, offset) {
+    calls++;
+    return push.call(this, value, offset);
+  };
+  try {
+    const prose = "# Title\n\nParagraph with [link](https://example.com).\n\n- item 1\n- item 2\n";
+    expect(render(prose)).toBe(new MarkdownIt().render(prose));
+    expect(calls).toBe(0);
+  } finally {
+    TableScanner.prototype.push = push;
+  }
+  expect(render("\u00a0[Cap]\nA|B\n-|-\nx|y")).toContain('<caption id="cap">Cap</caption>');
 });

@@ -15,6 +15,32 @@ interface LexingFrame {
   startHint?: { length: number; from: number; failed: FailedHeaders };
   /** Upper bound on suffix lengths within this blockTokens frame already proven to contain no later table. */
   noStartFromLength?: number;
+  /** Cached next `|` position within the shrinking suffix of this blockTokens frame (`tailLength === 0` means none). */
+  pipeScan?: { checkedLength: number; tailLength: number };
+}
+
+/** Return whether `source[start..end)` contains `|` or `[` (the only characters that can start a MultiMarkdown table line). */
+function lineCanStartTable(source: string, start: number, end: number): boolean {
+  for (let i = start; i < end; i++) {
+    const code = source.charCodeAt(i);
+    if (code === 124 || code === 91) return true;
+  }
+  return false;
+}
+
+/** Find the first `|` in `source` in amortized O(1) across shrinking suffixes of the same blockTokens frame. */
+function nextPipeIndex(frame: LexingFrame, source: string): number {
+  const cached = frame.pipeScan;
+  if (cached && source.length <= cached.checkedLength) {
+    if (cached.tailLength === 0) return -1;
+    if (source.length >= cached.tailLength) return source.length - cached.tailLength;
+  }
+  const index = source.indexOf("|");
+  frame.pipeScan = {
+    checkedLength: source.length,
+    tailLength: index < 0 ? 0 : source.length - index,
+  };
+  return index;
 }
 
 /** Preserve host block-syntax boundaries; 4-space indented headers are still decided by the core separator rules. */
@@ -54,25 +80,28 @@ function nextTableStart(
     while (offset < source.length) {
       const newline = source.indexOf("\n", offset);
       const end = newline < 0 ? source.length : newline;
+      if (!hasLines && !lineCanStartTable(source, offset, end)) {
+        if (newline < 0) break;
+        offset = newline + 1;
+        continue;
+      }
       const value = source.slice(offset, end);
       const continued = !!options.multiline && (previousContinued || value.endsWith("\\"));
       const hostBlock =
         !(hasLines && scanner?.committed) && startsHostBlock(value, lexer, continued);
       if (hostBlock) {
         if (hasLines) {
-          scanner?.dispose();
-          scanner = undefined;
+          scanner!.reset();
           hasLines = false;
         }
         previousContinued = false;
       } else {
         if (hasLines && !scanner!.push(value, offset)) {
-          scanner!.dispose();
-          scanner = undefined;
+          scanner!.reset();
           hasLines = false;
         }
-        if (!hasLines) {
-          // An empty scanner stays clean after rejecting a line, so reuse it across non-table lines instead of reallocating native state.
+        if (!hasLines && lineCanStartTable(source, offset, end)) {
+          // Reuse one native scanner across rejected candidate lines via reset() instead of reallocating native state.
           scanner ||= new TableScanner(options);
           start = offset;
           hasLines = scanner.push(value, offset);
@@ -145,6 +174,10 @@ export function createMarkedPlugin(
             // Plain paragraphs may lack even a single candidate header; still reuse the negative scan result across the suffix.
             if (frame.noStartFromLength !== undefined && source.length <= frame.noStartFromLength)
               return;
+            if (nextPipeIndex(frame, source) < 0) {
+              frame.noStartFromLength = Math.max(frame.noStartFromLength ?? 0, source.length);
+              return;
+            }
             const hint = frame.startHint;
             const active = hint?.length === source.length ? hint : undefined;
             if (active?.failed.nextStartLength !== undefined)
@@ -162,6 +195,11 @@ export function createMarkedPlugin(
           tokenizer(source, tokens): MarkedMultimdTableToken | undefined {
             const frame = lexingFrame(this.lexer);
             delete frame.startHint;
+            const firstPipe = nextPipeIndex(frame, source);
+            if (firstPipe < 0) {
+              frame.noStartFromLength = Math.max(frame.noStartFromLength ?? 0, source.length);
+              return;
+            }
             const failed = frame.failedHeaders.get(tokens);
             if (failed?.lengths.has(source.length)) {
               frame.startHint = {
@@ -172,6 +210,9 @@ export function createMarkedPlugin(
               return;
             }
             frame.failedHeaders.delete(tokens);
+            const firstNewline = source.indexOf("\n");
+            const firstEnd = firstNewline < 0 ? source.length : firstNewline;
+            if (firstPipe >= firstEnd && !lineCanStartTable(source, 0, firstEnd)) return;
             const scanner = new TableScanner(settings);
             let offset = 0;
             let scannedEnd = 0;

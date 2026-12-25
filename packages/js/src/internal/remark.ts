@@ -40,12 +40,23 @@ interface PendingTableNode extends MultimdNode {
 const isEol = (code: number | null) => code === -3 || code === -4 || code === -5;
 const isFencedOpener = (value: string) => /^ {0,3}(?:`{3,}[^`]*|~{3,}.*)$/.test(value);
 
+/** Return whether the physical line starting at `start` contains `|` or `[` without scanning past the line ending. */
+function lineCanStartTable(source: string, start: number): boolean {
+  for (let i = start; i < source.length; i++) {
+    const code = source.charCodeAt(i);
+    if (code === 10 || code === 13) return false;
+    if (code === 124 || code === 91) return true;
+  }
+  return false;
+}
+
 /** Native flow extension: consume only lines accepted by the core scanner and yield back to the host parser on failure. */
 function multimdSyntax(
   core: RemarkCore,
   options: Options,
   acceptTable: ((table: Table, source: string) => boolean) | undefined,
   getSource: () => string | undefined,
+  getHasPipe: () => boolean,
   initialize: (parser: ParseContext) => void,
   track: (scanner: ScannerInstance) => () => void,
 ): Extension {
@@ -53,11 +64,15 @@ function multimdSyntax(
   const tokenize: Tokenizer = function (effects, ok, nok) {
     // oxlint-disable-next-line typescript/no-this-alias -- Nested tokenizers bind their own this; preserve the outer host context.
     const context = this;
-    initialize(context.parser);
+    if (!getHasPipe()) return nok;
     const source = getSource();
+    const startOffset = context.now().offset;
+    // A valid MultiMarkdown table always starts with a line containing '|' or '[' (caption); skip prose lines in O(line) before touching WASM.
+    if (source !== undefined && !lineCanStartTable(source, startOffset)) return nok;
     const failed = failedHeaders.get(context.parser) || new Set<number>();
     failedHeaders.set(context.parser, failed);
-    if (failed.has(context.now().offset)) return nok;
+    if (failed.has(startOffset)) return nok;
+    initialize(context.parser);
     const scanner = new core.TableScanner(options);
     const release = track(scanner);
     const lineStarts: Point[] = [];
@@ -158,8 +173,11 @@ function multimdSyntax(
       return ok(code);
     }
     function fail(code: number | null): State | undefined {
-      // Suffixes of pipe text without a separator cannot start a table either; avoid retrying every line of the run.
-      if (!scanner.committed) for (const point of lineStarts) failed.add(point.offset);
+      // Cache rejected first-line offsets (including immediate first-line failures) so flowInitial -> flow never rescans the same line.
+      if (!scanner.committed) {
+        failed.add(startOffset);
+        for (const point of lineStarts) failed.add(point.offset);
+      }
       release();
       return nok(code);
     }
@@ -485,6 +503,7 @@ export function createRemarkPlugin(core: RemarkCore): Plugin<[RemarkOptions?], R
   return function remarkMultimdTable(options = {}) {
     const { parseCells = true, accept, ...coreOptions } = options;
     let source: string | undefined;
+    let hasPipe = true;
     let scanners = new Set<ScannerInstance>();
     const track = (scanner: ScannerInstance) => {
       const scope = scanners;
@@ -503,10 +522,12 @@ export function createRemarkPlugin(core: RemarkCore): Plugin<[RemarkOptions?], R
     /** Give each synchronous parse an isolated source scope and restore the outer coordinate system after nested cell parses. */
     function withSource<T>(value: string, parse: () => T): T {
       const previous = source;
+      const previousHasPipe = hasPipe;
       const previousDepth = state.depth;
       const previousScanners = scanners;
       scanners = new Set();
       source = value;
+      hasPipe = value.includes("|");
       state.depth++;
       try {
         return parse();
@@ -514,6 +535,7 @@ export function createRemarkPlugin(core: RemarkCore): Plugin<[RemarkOptions?], R
         for (const scanner of scanners) scanner.dispose();
         scanners = previousScanners;
         source = previous;
+        hasPipe = previousHasPipe;
         state.depth = previousDepth;
       }
     }
@@ -546,7 +568,15 @@ export function createRemarkPlugin(core: RemarkCore): Plugin<[RemarkOptions?], R
     const syntax = (data.micromarkExtensions ||= []);
     const mdast = (data.fromMarkdownExtensions ||= []);
     syntax.push(
-      multimdSyntax(core, coreOptions, accept, () => source, initializeReferences(state), track),
+      multimdSyntax(
+        core,
+        coreOptions,
+        accept,
+        () => source,
+        () => hasPipe,
+        initializeReferences(state),
+        track,
+      ),
     );
     mdast.push(multimdFromMarkdown(() => ({ syntax, mdast }), withSource, state, parseCells));
   };

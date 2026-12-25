@@ -17,7 +17,7 @@ def multimd_table_plugin(md: MarkdownIt, **options: Unpack[Options]) -> None:
     settings = options.copy()
     with TableScanner(**settings):
         pass  # Validate options at plugin installation instead of waiting for the first table.
-    failures: WeakKeyDictionary[StateBlock, tuple[str, set[tuple[int, ...]]]] = WeakKeyDictionary()
+    failures: WeakKeyDictionary[StateBlock, tuple[str, bool, set[tuple[int, ...]]]] = WeakKeyDictionary()
 
     def context(state: StateBlock, line: int, end: int) -> tuple[int, ...]:
         return (line, end, state.blkIndent, state.listIndent, state.bMarks[line],
@@ -46,12 +46,20 @@ def multimd_table_plugin(md: MarkdownIt, **options: Unpack[Options]) -> None:
     def table_rule(state: StateBlock, start: int, end: int, silent: bool) -> bool:
         if start + 2 > end:
             return False
+        cache = failures.get(state)
+        if cache is None or cache[0] != state.src:
+            cache = (state.src, "|" in state.src, set())
+            failures[state] = cache
+        if not cache[1]:
+            return False
         pos = state.bMarks[start] + state.tShift[start]
+        line_end = state.eMarks[start]
+        if state.src.find("|", pos, line_end) < 0 and state.src.find("[", pos, line_end) < 0:
+            return False
         first = state.src[pos:pos + 1]
         if first in ("`", "~", "<") and has_terminator(state, start, end):
             return False
-        failed = failures.get(state)
-        if failed and failed[0] == state.src and context(state, start, end) in failed[1]:
+        if context(state, start, end) in cache[2]:
             return False
 
         with TableScanner(**settings) as scanner:
@@ -86,9 +94,7 @@ def multimd_table_plugin(md: MarkdownIt, **options: Unpack[Options]) -> None:
 
             if not scanner.accepted:
                 if not scanner.committed and offsets:
-                    rejected = failed[1] if failed and failed[0] == state.src else set()
-                    rejected.update(context(state, start + i, end) for i in range(len(offsets)))
-                    failures[state] = (state.src, rejected)
+                    cache[2].update(context(state, start + i, end) for i in range(len(offsets)))
                 return False
             if silent:
                 return True

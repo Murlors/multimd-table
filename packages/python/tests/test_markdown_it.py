@@ -159,3 +159,11 @@ class MarkdownItTests(unittest.TestCase):
                     md.render("A|B\n-|-\n- one|x|\\\n- two|y|")
         self.assertTrue(scanners)
         self.assertTrue(all(scanner.disposed for scanner in scanners))
+
+    def test_prose_without_pipes_skips_scanner_and_unicode_caption_parses(self):
+        md = parser()
+        base = MarkdownIt("commonmark").enable("table")
+        prose = "# Title\n\nParagraph with [link](https://example.com).\n\n- item 1\n- item 2\n"
+        with patch("multimd_table.markdown_it.TableScanner", side_effect=AssertionError("unexpected scanner")):
+            self.assertEqual(md.render(prose), base.render(prose))
+        self.assertIn('<caption id="cap">Cap</caption>', md.render("\u00a0[Cap]\nA|B\n-|-\nx|y"))
