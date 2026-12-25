@@ -1,14 +1,17 @@
 import { examples, initialOptions, optionKeys, type Settings } from "./examples.ts";
 import { applyWritten, decodeState, encodeState } from "./state.ts";
-import { previewDocument } from "./preview.ts";
+import { previewDocument, type PreviewScheme } from "./preview.ts";
 import type { Result } from "./document.ts";
 import type { Request, Response } from "./worker.ts";
+
+const THEME_KEY = "multimd-playground-theme";
 
 function element<T extends HTMLElement>(id: string): T {
   const value = document.getElementById(id);
   if (!value) throw new Error(`Missing Playground element: ${id}`);
   return value as T;
 }
+
 const source = element<HTMLTextAreaElement>("source");
 const selector = element<HTMLSelectElement>("example");
 let preview = element<HTMLIFrameElement>("preview");
@@ -17,11 +20,18 @@ const written = element<HTMLPreElement>("written");
 const status = element("parse-status");
 const summary = element("summary");
 const notice = element("notice");
+const shareButton = element<HTMLButtonElement>("share");
+const copySourceButton = element<HTMLButtonElement>("copy-source");
 const copyOutput = element<HTMLButtonElement>("copy-output");
 const apply = element<HTMLButtonElement>("apply-written");
+const themeToggle = element<HTMLButtonElement>("theme-toggle");
+const colorSchemeMeta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
+const darkMedia = window.matchMedia("(prefers-color-scheme: dark)");
 const tabs = [...document.querySelectorAll<HTMLButtonElement>("[role=tab]")];
+
 let view = "preview";
 let result: Result | null = null;
+let lastHtml = "";
 let modelText: string | null = null;
 let modelRendered = false;
 let revision = 0;
@@ -30,19 +40,61 @@ let worker: Worker | null = null;
 let workerReady = false;
 let currentSource = "";
 let pending = true;
+const copyTimers = new WeakMap<HTMLButtonElement, ReturnType<typeof setTimeout>>();
 
 const options = (): Settings =>
   Object.fromEntries(
     optionKeys.map((key) => [key, element<HTMLInputElement>(key).checked]),
   ) as Settings;
+
 function setOptions(settings: Settings) {
   for (const key of optionKeys) element<HTMLInputElement>(key).checked = settings[key];
+}
+
+function readStoredTheme(): "light" | "dark" | null {
+  try {
+    const value = localStorage.getItem(THEME_KEY);
+    return value === "light" || value === "dark" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function currentScheme(): PreviewScheme {
+  const content = colorSchemeMeta?.getAttribute("content");
+  return content === "light" || content === "dark" ? content : "light dark";
+}
+
+function setNotice(text: string, kind: "info" | "error" = "info") {
+  notice.textContent = text;
+  if (kind === "error") notice.dataset.kind = "error";
+  else delete notice.dataset.kind;
 }
 
 function setStatus(text: string, kind = "ready") {
   status.textContent = text;
   status.dataset.kind = kind;
 }
+
+function flashCopied(button: HTMLButtonElement, doneLabel: string) {
+  const label = button.querySelector<HTMLElement>(".button-label");
+  if (!label) return;
+  const original = button.dataset.label ?? label.textContent ?? "";
+  button.dataset.label = original;
+  const previous = copyTimers.get(button);
+  if (previous) clearTimeout(previous);
+  button.dataset.copied = "true";
+  label.textContent = doneLabel;
+  copyTimers.set(
+    button,
+    setTimeout(() => {
+      delete button.dataset.copied;
+      label.textContent = original;
+      copyTimers.delete(button);
+    }, 1800),
+  );
+}
+
 function updateActions() {
   copyOutput.hidden = view === "preview";
   apply.hidden = view !== "write";
@@ -50,23 +102,50 @@ function updateActions() {
   copyOutput.disabled = pending || !result?.table || (view === "write" && result.written === null);
   apply.disabled = pending || result?.written == null;
 }
-// 每次结果使用独立的 sandbox 文档，避免复用 iframe 时 srcdoc 导航留下空白预览。
+
+// 每次结果使用独立的 sandbox 文档，避免复用 iframe 时 srcdoc 导航留下空白预览；
+// 显式透传主题以规避 Safari 下 iframe 不继承父级 color-scheme 覆盖的问题。
 function updatePreview(html: string) {
+  lastHtml = html;
   const frame = preview.cloneNode(false) as HTMLIFrameElement;
-  frame.srcdoc = previewDocument(html);
+  frame.srcdoc = previewDocument(html, currentScheme());
   preview.replaceWith(frame);
   preview = frame;
 }
+
+function applyTheme(stored: "light" | "dark" | null) {
+  if (colorSchemeMeta) colorSchemeMeta.setAttribute("content", stored ?? "light dark");
+  updatePreview(lastHtml);
+}
+
+function toggleTheme() {
+  const system: "light" | "dark" = darkMedia.matches ? "dark" : "light";
+  const scheme = currentScheme();
+  const rendered: "light" | "dark" = scheme === "light dark" ? system : scheme;
+  const target: "light" | "dark" = rendered === "dark" ? "light" : "dark";
+  // 切回与当前系统一致时移除存储值，让页面恢复跟随系统主题。
+  const nextStored = target === system ? null : target;
+  try {
+    if (nextStored) localStorage.setItem(THEME_KEY, nextStored);
+    else localStorage.removeItem(THEME_KEY);
+  } catch {
+    // 无持久化权限时仍在当前页面生效。
+  }
+  applyTheme(nextStored);
+}
+
 function formattedModel(): string {
   if (!result?.table) return "";
   modelText ??= JSON.stringify(result.table, null, 2);
   return modelText;
 }
+
 function syncModelView() {
   if (modelRendered || view !== "model") return;
   model.textContent = formattedModel();
   modelRendered = true;
 }
+
 function show(next: Result) {
   pending = false;
   result = next;
@@ -88,33 +167,37 @@ function show(next: Result) {
     );
   } else {
     summary.textContent = "No leading table";
-    setStatus(source.value.trim() ? "No leading table" : "Ready when you are", "idle");
+    setStatus(source.value.trim() ? "No leading table" : "Empty", "idle");
   }
   updateActions();
 }
+
 function fail(message: string) {
   show({ html: "", table: null, written: null, writeError: message });
   summary.textContent = "Unable to update";
   setStatus("Check your input", "error");
-  notice.textContent = message;
+  setNotice(message, "error");
 }
+
 function run() {
   clearTimeout(timer);
   if (!worker || !workerReady) return;
   currentSource = source.value;
   worker.postMessage({ id: revision, source: currentSource, options: options() } satisfies Request);
 }
+
 function schedule() {
   revision++;
   element("characters").textContent = `${source.value.length.toLocaleString()} characters`;
   if (!worker) return;
-  notice.textContent = "";
+  setNotice("");
   pending = true;
   updateActions();
   setStatus(workerReady ? "Updating…" : "Loading parser…", "idle");
   clearTimeout(timer);
   timer = setTimeout(run, 120);
 }
+
 function loadExample() {
   const example = examples[Number(selector.value)] ?? examples[0]!;
   source.value = example.source;
@@ -122,6 +205,7 @@ function loadExample() {
   history.replaceState(null, "", location.pathname + location.search);
   schedule();
 }
+
 function loadShared() {
   if (!location.hash) return false;
   try {
@@ -130,16 +214,23 @@ function loadShared() {
     setOptions(saved.options);
     return true;
   } catch (error) {
-    notice.textContent = error instanceof Error ? error.message : "This share link is invalid.";
+    setNotice(error instanceof Error ? error.message : "This share link is invalid.", "error");
     return false;
   }
 }
-async function copy(text: string, confirmation: string) {
+
+async function copy(
+  text: string,
+  confirmation: string,
+  button: HTMLButtonElement,
+  doneLabel: string,
+) {
   try {
     await navigator.clipboard.writeText(text);
-    notice.textContent = confirmation;
+    setNotice(confirmation);
+    flashCopied(button, doneLabel);
   } catch {
-    notice.textContent = "Clipboard access is unavailable. Select and copy the text manually.";
+    setNotice("Clipboard access is unavailable. Select and copy the text manually.", "error");
   }
 }
 
@@ -148,7 +239,8 @@ for (const [index, example] of examples.entries())
 source.value = examples[0]!.source;
 setOptions(initialOptions);
 loadShared();
-const initialNotice = notice.textContent;
+const initialNotice = notice.textContent ?? "";
+const initialNoticeKind = notice.dataset.kind === "error" ? "error" : "info";
 updatePreview("");
 
 try {
@@ -173,7 +265,7 @@ try {
     setStatus("Parser unavailable", "error");
   };
   schedule();
-  notice.textContent = initialNotice;
+  setNotice(initialNotice, initialNoticeKind);
 } catch {
   worker?.terminate();
   worker = null;
@@ -191,10 +283,18 @@ source.addEventListener("keydown", (event) => {
 selector.addEventListener("change", loadExample);
 element("reset").addEventListener("click", loadExample);
 for (const key of optionKeys) element(key).addEventListener("change", schedule);
-element("copy-source").addEventListener("click", () => copy(source.value, "Markdown copied."));
+copySourceButton.addEventListener(
+  "click",
+  () => void copy(source.value, "Markdown copied.", copySourceButton, "Copied"),
+);
 copyOutput.addEventListener("click", () => {
   if (!result?.table) return;
-  void copy(view === "model" ? formattedModel() : (result.written ?? ""), "Output copied.");
+  void copy(
+    view === "model" ? formattedModel() : (result.written ?? ""),
+    "Output copied.",
+    copyOutput,
+    "Copied",
+  );
 });
 apply.addEventListener("click", () => {
   if (!result?.table || result.written === null) return;
@@ -202,16 +302,21 @@ apply.addEventListener("click", () => {
   schedule();
   source.focus();
 });
-element("share").addEventListener("click", async () => {
+shareButton.addEventListener("click", async () => {
   try {
     const url = new URL(location.href);
     url.hash = encodeState({ source: source.value, options: options() });
     history.replaceState(null, "", url);
-    await copy(url.href, "Share link copied. Anyone with the link can see this example.");
+    await copy(url.href, "Share link copied.", shareButton, "Link copied");
   } catch (error) {
-    notice.textContent = error instanceof Error ? error.message : "Could not create a share link.";
+    setNotice(error instanceof Error ? error.message : "Could not create a share link.", "error");
   }
 });
+themeToggle.addEventListener("click", toggleTheme);
+window.addEventListener("storage", (event) => {
+  if (event.key === THEME_KEY || event.key === null) applyTheme(readStoredTheme());
+});
+
 function selectTab(tab: HTMLButtonElement) {
   view = tab.dataset.view!;
   for (const item of tabs) {

@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="text-scale" content="scale" />
     <meta
       name="description"
       content="Try MultiMarkdown tables with merged cells, captions and multiline content. Preview, inspect and write them back, entirely in your browser."
@@ -12,6 +13,7 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'"
     />
+    <script src="./theme-init.js"></script>
     <title>Playground · multimd-table</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./style.css" />
@@ -33,10 +35,22 @@
           <rect x="8" y="8" width="12" height="12" rx="2" />
           <path d="M15 8V4H4v11h4" />
         </symbol>
+        <symbol id="icon-check" viewBox="0 0 24 24">
+          <path d="M5 13l4 4L19 7" />
+        </symbol>
         <symbol id="icon-star" viewBox="0 0 24 24">
           <path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z" />
         </symbol>
         <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5-5l5 5-5 5" /></symbol>
+        <symbol id="icon-sun" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="4" />
+          <path
+            d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+          />
+        </symbol>
+        <symbol id="icon-moon" viewBox="0 0 24 24">
+          <path d="M20 14.5A8 8 0 019.5 4a7.5 7.5 0 1010.5 10.5z" />
+        </symbol>
       </defs>
     </svg>
     <div class="shell">
@@ -48,6 +62,7 @@
         >
         <nav aria-label="Project">
           <a
+            class="docs-link"
             href="https://github.com/Murlors/multimd-table/blob/main/docs/api.md"
             target="_blank"
             rel="noopener noreferrer"
@@ -57,27 +72,41 @@
             href="https://github.com/Murlors/multimd-table"
             target="_blank"
             rel="noopener noreferrer"
-            ><svg><use href="#icon-star" /></svg>Star on GitHub</a
-          >
+            ><svg><use href="#icon-star" /></svg
+            ><span><span class="star-prefix">Star on </span>GitHub</span></a
+          ><button id="theme-toggle" class="icon-button" type="button">
+            <span class="theme-to-dark"
+              ><svg aria-hidden="true"><use href="#icon-moon" /></svg
+              ><span class="sr-only">Switch to dark theme</span></span
+            ><span class="theme-to-light"
+              ><svg aria-hidden="true"><use href="#icon-sun" /></svg
+              ><span class="sr-only">Switch to light theme</span></span
+            >
+          </button>
         </nav>
       </header>
       <main>
         <section class="intro" aria-labelledby="page-title">
           <div>
-            <h1 id="page-title">Rich tables. Plain Markdown.</h1>
-            <p>Write it, see it, understand it. A small playground for tables that do more.</p>
+            <h1 id="page-title">MultiMarkdown tables</h1>
+            <p>
+              Test row spans, column spans, grouped bodies, captions, and canonical write-back in
+              your browser.
+            </p>
           </div>
-          <button id="share" class="button">
-            <svg><use href="#icon-share" /></svg>Share example
+          <button id="share" class="button" type="button">
+            <svg class="icon-idle" aria-hidden="true"><use href="#icon-share" /></svg>
+            <svg class="icon-done" aria-hidden="true"><use href="#icon-check" /></svg>
+            <span class="button-label">Share example</span>
           </button>
         </section>
         <div class="workspace">
           <section class="panel editor-panel" aria-labelledby="source-label">
             <div class="panel-toolbar">
               <h2 id="source-label">Markdown</h2>
-              <label class="example-select"
+              <label class="example-select" for="example"
                 ><span class="sr-only">Load example</span
-                ><select id="example"></select
+                ><select id="example" name="example"></select
               ></label>
             </div>
             <div class="editor-wrap">
@@ -93,11 +122,13 @@
               ></textarea>
             </div>
             <div class="panel-bottom">
-              <span id="characters">0 characters</span>
+              <span id="characters" class="metric">0 characters</span>
               <div>
-                <button id="reset" class="text-button">Reset</button
-                ><button id="copy-source" class="text-button">
-                  <svg><use href="#icon-copy" /></svg>Copy
+                <button id="reset" class="text-button" type="button">Reset</button
+                ><button id="copy-source" class="text-button" type="button">
+                  <svg class="icon-idle" aria-hidden="true"><use href="#icon-copy" /></svg>
+                  <svg class="icon-done" aria-hidden="true"><use href="#icon-check" /></svg>
+                  <span class="button-label">Copy</span>
                 </button>
               </div>
             </div>
@@ -107,6 +138,7 @@
               <div id="output-tabs" role="tablist" aria-label="Output view">
                 <button
                   id="tab-preview"
+                  type="button"
                   role="tab"
                   aria-selected="true"
                   aria-controls="pane-preview"
@@ -116,6 +148,7 @@
                   Preview</button
                 ><button
                   id="tab-model"
+                  type="button"
                   role="tab"
                   aria-selected="false"
                   aria-controls="pane-model"
@@ -125,6 +158,7 @@
                   Model</button
                 ><button
                   id="tab-write"
+                  type="button"
                   role="tab"
                   aria-selected="false"
                   aria-controls="pane-write"
@@ -134,8 +168,10 @@
                   Write back
                 </button>
               </div>
-              <button id="copy-output" class="text-button" hidden disabled>
-                <svg><use href="#icon-copy" /></svg>Copy
+              <button id="copy-output" class="text-button" type="button" hidden disabled>
+                <svg class="icon-idle" aria-hidden="true"><use href="#icon-copy" /></svg>
+                <svg class="icon-done" aria-hidden="true"><use href="#icon-check" /></svg>
+                <span class="button-label">Copy</span>
               </button>
             </div>
             <div
@@ -178,23 +214,27 @@
               </p>
             </div>
             <div class="panel-bottom">
-              <span id="summary">Loading parser…</span
-              ><button id="apply-written" class="text-button" hidden disabled>
-                Use as input<svg><use href="#icon-arrow" /></svg></button
-              ><span id="preview-note">Safe preview · external content disabled</span>
+              <span id="summary" class="metric">Loading parser…</span>
+              <button id="apply-written" class="text-button" type="button" hidden disabled>
+                Use as input<svg aria-hidden="true"><use href="#icon-arrow" /></svg>
+              </button>
+              <span id="preview-note">Safe preview · external content disabled</span>
             </div>
           </section>
         </div>
         <div class="workspace-note">
-          <p id="source-hint">
-            The model reads the leading table. Preview includes the rest of your Markdown.
-          </p>
+          <div class="workspace-messages">
+            <p id="source-hint">
+              The model reads the leading table. Preview includes the rest of your Markdown.
+            </p>
+            <p id="notice" class="notice" role="status" aria-live="polite"></p>
+          </div>
           <span id="parse-status" class="parse-status" role="status" aria-live="polite"
             >Loading…</span
           >
         </div>
         <fieldset class="options">
-          <legend>Make it your own</legend>
+          <legend>Syntax options</legend>
           <label
             ><input id="rowspan" type="checkbox" /><span
               >Row spans<small>Extend cells with <code>^^</code></small></span
@@ -221,16 +261,24 @@
             ></label
           >
         </fieldset>
-        <p id="notice" class="notice" role="status" aria-live="polite"></p>
       </main>
       <footer>
-        <span>Runs in your browser. Your Markdown isn’t uploaded.</span
-        ><a
-          href="https://www.npmjs.com/package/multimd-table/v/0.5.0"
-          target="_blank"
-          rel="noopener noreferrer"
-          >multimd-table 0.5.0 · rendered with markdown-it</a
-        >
+        <span>Runs in your browser. Your Markdown isn’t uploaded.</span>
+        <div class="footer-links">
+          <a
+            class="footer-docs"
+            href="https://github.com/Murlors/multimd-table/blob/main/docs/api.md"
+            target="_blank"
+            rel="noopener noreferrer"
+            >API reference</a
+          >
+          <a
+            href="https://www.npmjs.com/package/multimd-table/v/0.5.0"
+            target="_blank"
+            rel="noopener noreferrer"
+            >multimd-table 0.5.0 · rendered with markdown-it</a
+          >
+        </div>
       </footer>
     </div>
     <noscript

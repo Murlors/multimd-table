@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { evaluate } from "../src/document.ts";
+import { previewDocument } from "../src/preview.ts";
 import { applyWritten, decodeState, encodeState } from "../src/state.ts";
 import { examples, initialOptions } from "../src/examples.ts";
 import { inputLimit } from "../src/limits.ts";
@@ -76,4 +77,15 @@ test("share links retain UTF-16 and options and reject malformed or oversized st
   }
   expect(() => encodeState({ ...state, source: "x".repeat(12_001) })).toThrow("too large");
   expect(() => evaluate("x".repeat(inputLimit + 1), initialOptions)).toThrow("100,000");
+});
+
+test("preview document wraps tables for keyboard scrolling and propagates explicit theme", () => {
+  const rendered = evaluate(examples[0]!.source, examples[0]!.options).html;
+  const darkDoc = previewDocument(rendered, "dark");
+  expect(darkDoc).toContain('<html lang="en" data-theme="dark">');
+  expect(darkDoc).toContain('<meta name="color-scheme" content="dark">');
+  expect(darkDoc).toContain('class="table-scroll" tabindex="0" role="region"');
+  const systemDoc = previewDocument(rendered);
+  expect(systemDoc).toContain('<html lang="en"><head>');
+  expect(systemDoc).toContain('<meta name="color-scheme" content="light dark">');
 });
