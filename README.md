@@ -163,7 +163,7 @@ for escaping, headerless tables and all defaults.
 
 [Try the Playground](https://murlors.github.io/multimd-table/) to edit Markdown,
 preview tables, inspect the parsed model and generate canonical Markdown.
-It uses the published `multimd-table@0.4.0` package.
+It uses the published `multimd-table@0.5.0` package.
 
 Input is processed in your browser. Share links include their Markdown, so only
 share content you intend others to read.

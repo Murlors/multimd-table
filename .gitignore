@@ -12,3 +12,4 @@ packages/js/src/internal/core.wasm
 packages/js/README.md
 tooling/__pycache__/
 .DS_Store
+.vitest/

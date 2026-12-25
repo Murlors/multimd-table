@@ -164,7 +164,7 @@ separate packed-package page.
 ## Playground
 
 [Open the Playground](https://murlors.github.io/multimd-table/). The static site
-uses the published `multimd-table@0.4.0` package. Try merged
+uses the published `multimd-table@0.5.0` package. Try merged
 cells, multiline content, headerless tables and escaping; switch between rendered
 Markdown, the complete model and canonical writer output. Parser options update
 live. You can copy results, apply written Markdown without losing the rest of the
@@ -246,9 +246,6 @@ The frozen compatibility fixture is excluded from formatting.
 Vite+, Vite, TypeScript and Bun types are declared once in the root dev dependencies.
 Host libraries and integration-test dependencies belong to the JS package or Playground.
 Only the root declares `packageManager`; all workspaces use the root Bun lockfile.
-
-Declaration generation currently uses the TypeScript 6 compiler API; adopting
-TypeScript 7 requires compatible declaration tooling.
 
 Python acceptance additionally requires Rust and a CPython build environment with
 maturin and mypy. `vp run verify:python` prepares the shared WASM core before

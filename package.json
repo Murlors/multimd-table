@@ -13,22 +13,22 @@
     "bench": "vp run multimd-table#bench",
     "bench:compare": "vp run multimd-table#bench:compare",
     "core:check": "vp pack && cargo build --locked --release --manifest-path crates/core/Cargo.toml && bun tooling/shared-core-vectors.ts",
-    "core:profile": "vp pack && cargo build --locked --release --example profile --manifest-path crates/core/Cargo.toml && node tooling/shared-core-profile.ts"
+    "core:profile": "vp pack && cargo build --locked --release --example profile --manifest-path crates/core/Cargo.toml && node tooling/shared-core-profile.ts",
+    "prepare": "vp config"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.3",
-    "typescript": "^6.0.3",
+    "@types/bun": "^1.5.0",
+    "typescript": "^7.1.2",
     "vite": "catalog:",
     "vite-plus": "catalog:"
   },
   "overrides": {
-    "vite": "catalog:",
-    "vitest": "5.0.5"
+    "vite": "catalog:"
   },
-  "packageManager": "bun@1.4.3",
+  "packageManager": "bun@1.5.0",
   "catalog": {
-    "markdown-it": "15.0.3",
-    "vite": "npm:@voidzero-dev/vite-plus-core@1.3.0",
-    "vite-plus": "1.3.0"
+    "markdown-it": "15.2.1",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+    "vite-plus": "1.12.0"
   }
 }

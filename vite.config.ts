@@ -2,6 +2,9 @@ import { defineConfig } from "vite-plus";
 import { testProjects } from "./packages/js/vite.config.ts";
 
 export default defineConfig({
+  staged: {
+    "*": "vp check --fix",
+  },
   defaultPackage: {
     dev: "./playground",
     build: "./playground",

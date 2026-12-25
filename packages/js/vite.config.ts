@@ -50,7 +50,7 @@ export default defineConfig({
     publint: true,
     attw: { profile: "esm-only", level: "error" },
     tsconfig: "tsconfig.build.json",
-    deps: { neverBundle: [/\.mjs$/, /\.wasm$/, /^node:/] },
+    deps: { neverBundle: [/\.wasm$/, /^node:/] },
     outputOptions: {
       entryFileNames: (chunk) =>
         chunk.facadeModuleId?.endsWith(".mjs") ? "[name].mjs" : "[name].js",

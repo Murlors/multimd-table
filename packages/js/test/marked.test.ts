@@ -209,11 +209,15 @@ test("Marked containers, list state restoration and immediate paragraph boundari
     expect(html).toContain("<p>after</p>");
   }
 
-  // Marked 18 在非空行处继续外层容器；适配器保留宿主行为和 core 的行语义。
-  for (const source of ["> A|B\n> -|-\n> x|y\noutside|row", "- A|B\n  -|-\n  x|y\noutside|row"])
-    expect(normalizeHtml(render(source))).toEqual(
-      normalizeHtml(new Marked().parse(source, { async: false })),
-    );
+  // 宿主负责外层容器切分；Marked 18.4 仅对内置 table token 中断 blockquote 懒续行，
+  // 扩展仍须在表格尾行结束且不把外层行吞并进表格。
+  expect(normalizeHtml(render("- A|B\n  -|-\n  x|y\noutside|row"))).toEqual(
+    normalizeHtml(new Marked().parse("- A|B\n  -|-\n  x|y\noutside|row", { async: false })),
+  );
+  const quoted = render("> A|B\n> -|-\n> x|y\noutside|row");
+  expect(quoted).toContain("<td>x</td>");
+  expect(quoted).toContain("<p>outside|row</p>");
+  expect(quoted).not.toContain("<td>outside</td>");
 });
 
 test("Marked Tab and space header indentation preserve code, containers and multiline headers", () => {
@@ -224,16 +228,19 @@ test("Marked Tab and space header indentation preserve code, containers and mult
       for (const options of [{}, { multiline: true }])
         expect(render(source, options)).toBe(new Marked().parse(source, { async: false }));
 
-    for (const source of [
-      `> before\n>\n> ${indent}A|B\n> -|-\n> x|y`,
-      `- > before\n  >\n  > ${indent}A|B\n  > -|-\n  > x|y`,
-    ]) {
-      for (const options of [{}, { multiline: true }]) {
-        const html = render(source, options);
-        expect(html).toBe(new Marked().parse(source, { async: false }));
-        expect(html).not.toContain("<table>");
-        expect(html).toContain("<pre><code>");
-      }
+    for (const options of [{}, { multiline: true }]) {
+      // Marked 18.4 在顶层 blockquote 进入 blockTokens 前已按制表位展开 Tab 为空格，
+      // 展开后的纯空格表头按下方缩进表头契约交给核心解析；嵌套列表引用保留 Tab 仍为代码块。
+      const nested = `- > before\n  >\n  > ${indent}A|B\n  > -|-\n  > x|y`;
+      const nestedHtml = render(nested, options);
+      expect(nestedHtml).toBe(new Marked().parse(nested, { async: false }));
+      expect(nestedHtml).not.toContain("<table>");
+      expect(nestedHtml).toContain("<pre><code>");
+
+      const quoted = `> before\n>\n> ${indent}A|B\n> -|-\n> x|y`;
+      const quotedHtml = render(quoted, options);
+      expect(quotedHtml).toContain("<table>");
+      expect(quotedHtml).toContain("<p>before</p>");
     }
 
     for (const gap of ["", "\n"]) {
@@ -244,16 +251,13 @@ test("Marked Tab and space header indentation preserve code, containers and mult
     }
   }
 
-  for (const source of [
-    "- \tA|B\n  -|-\n  x|y",
-    "- item\n\n  \tA|B\n  -|-\n  x|y",
-    "- item\n\n   \tA|B\n  -|-\n  x|y",
-  ]) {
+  for (const source of ["- item\n\n  \tA|B\n  -|-\n  x|y", "- item\n\n   \tA|B\n  -|-\n  x|y"]) {
     expect(normalizeHtml(render(source))).toEqual(
       normalizeHtml(new Marked().parse(source, { async: false })),
     );
     expect(render(source)).toContain("<table>");
   }
+  expect(render("- \tA|B\n  -|-\n  x|y")).toContain("<table>");
 
   const plainTable =
     "<table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>x</td><td>y</td></tr></tbody></table>";
@@ -272,7 +276,9 @@ test("Marked Tab and space header indentation preserve code, containers and mult
     const code = table.includes("\n\tprint()") ? "code\nprint()\n" : "code\n";
     const rest = code === "code\n" ? "<p>print()</p>" : "";
     const expected = `<table><thead><tr><th><pre><code>${code}</code></pre>${rest}</th><th><p>description\ntext</p></th></tr></thead><tbody><tr><td>x</td><td>y</td></tr></tbody></table>`;
-    for (const source of [table, "> " + table.replaceAll("\n", "\n> ")]) {
+    // Marked 18.4 按 CommonMark 制表位展开 `> \t`（仅 2 列缩进），引用内四空格代码用四空格表示。
+    const quoted = "> " + table.replaceAll("\t", "    ").replaceAll("\n", "\n> ");
+    for (const source of [table, quoted]) {
       const html = render(source, { multiline: true });
       expect(normalizeHtml(html)).toEqual(
         normalizeHtml(source.startsWith("> ") ? `<blockquote>${expected}</blockquote>` : expected),
