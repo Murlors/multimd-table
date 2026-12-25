@@ -38,7 +38,8 @@ to compact table-local positions internally. Invalid offsets throw `RangeError`.
 `finish()` returns an independent snapshot or `null`. It does not close the
 scanner; repeated snapshots and further input are permitted.
 
-Call `dispose()` in `finally` after the last use. Disposal is idempotent, releases
+Call `dispose()` in `finally` after the last use (or use `using scanner = new TableScanner(...)`
+in runtimes with `Symbol.dispose`). Disposal is idempotent, releases
 the native scanner and retained source lines, and leaves previous models intact.
 Further `push` or `finish` calls throw. The adapters handle this lifetime for
 their own scanners; direct users must not depend on garbage collection for timely
@@ -167,11 +168,22 @@ The default export is `remarkMultimdTable`, a unified plugin. Place it after
 `remarkGfm` when using both. Its runtime peers are `unified` 11 and
 `mdast-util-from-markdown` 2; core-only consumers do not need them.
 
-Exported types: `RemarkOptions` (the same core options) and `MultimdNode`.
+Exported types: `RemarkOptions` and `MultimdNode`. `RemarkOptions` extends the
+five core `Options` with two remark-only controls:
+
+- `parseCells` (default `true`): set to `false` to keep `multimdTable` nodes with
+  their complete `model` and source `position` while skipping cell/caption Markdown
+  hydration (useful for chunking, indexing and data extraction pipelines that do
+  not render table HTML).
+- `accept?: (table: Table, source: string) => boolean`: optional filter run after
+  recognizing a table and disposing the scanner; returning `false` rejects the
+  table so host rules (such as native `remark-gfm` tables) handle it in the same
+  pass.
+
 `MultimdNode` covers table, section, row, cell and caption nodes. A
-`multimdTable` retains the core `model`; children contain parsed Markdown, and
-`data.hName` / `data.hProperties` describe HTML structure. Nodes retain source
-positions.
+`multimdTable` retains the core `model`; when `parseCells` is `true`, children
+contain parsed Markdown, and `data.hName` / `data.hProperties` describe HTML
+structure. Nodes retain source positions.
 
 `remark-rehype` renders these as native table elements. MDX 3 and react-markdown
 use this plugin through `remarkPlugins`. Markdown serializers need explicit
@@ -220,12 +232,18 @@ asset-aware bundler such as Vite handle the URL. A bundler may emit the WASM as 
 separate resource or inline it in its output; both forms are supported. The npm
 package itself contains one binary, with no Base64 copy.
 
+Cloudflare Workers (`workerd`, including Wrangler and `@cloudflare/vite-plugin`)
+resolve all five entry points via the `"workerd"` export condition. That path
+imports `core.wasm` statically as a precompiled `WebAssembly.Module` and calls
+`WebAssembly.instantiate(wasmModule)` at module load time, avoiding `node:fs/promises`,
+`fetch` and dynamic byte compilation.
+
 Module initialization uses top-level `await`, so bundled output must support
 ES2022 modules. With Vite Workers, use `worker: { format: "es" }`. For Node SSR,
 keep `multimd-table` external, as Vite does by default: the installed package
 owns its WASM resource. Bundlers that do not process `new URL(..., import.meta.url)`
-assets must preserve the module-relative file layout; arbitrary fully bundled SSR,
-classic Workers and edge runtimes are not covered by this loading path.
+assets must preserve the module-relative file layout; arbitrary fully bundled
+non-`workerd` SSR and classic Workers are not covered by the default loading path.
 
 Initialization has a cost separate from parsing throughput. Browsers and Workers
 need WebAssembly support and permission to fetch the same-origin WASM resource.

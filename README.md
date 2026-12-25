@@ -1,6 +1,7 @@
 # multimd-table
 
 [![npm version](https://img.shields.io/npm/v/multimd-table?logo=npm)](https://www.npmjs.com/package/multimd-table)
+[![PyPI version](https://img.shields.io/pypi/v/multimd-table?logo=pypi&logoColor=white)](https://pypi.org/project/multimd-table/)
 [![Playground: Try online](https://img.shields.io/badge/%E2%96%B6_Playground-Try_online-6366f1)](https://murlors.github.io/multimd-table/)
 
 **Merged cells for your Markdown stack.**
@@ -9,21 +10,32 @@ Use MultiMarkdown syntax for row spans, column spans, grouped headers and multil
 cells. Render tables with your existing Markdown stack, extract structured data,
 or write table data back to Markdown.
 
-[Integrations](#integrations) · [API reference](docs/api.md)
+[Integrations](#integrations) · [API reference](docs/api.md) · [Python guide](packages/python/README.md)
 
 The [Python package](packages/python/README.md) provides the same core API
-through a native Rust extension, with an optional markdown-it-py adapter and a
-Notebook example. Install it with `python -m pip install multimd-table`.
+through a native Rust extension, with an optional `markdown-it-py` adapter and a
+Notebook example.
 
 ## Install
+
+JavaScript / TypeScript (npm):
 
 ```sh
 bun add multimd-table
 ```
 
-ESM only, with TypeScript declarations. The included Rust/WASM core initializes
-on import; calls are synchronous afterward. Consumers do not need Rust.
-See [runtime requirements](#compatibility) before bundling.
+Python (PyPI):
+
+```sh
+python -m pip install multimd-table
+# Optional markdown-it-py adapter:
+python -m pip install "multimd-table[markdown-it]"
+```
+
+The npm package is ESM only with TypeScript declarations; its bundled Rust/WASM
+core initializes on import and calls are synchronous afterward. Neither npm nor
+prebuilt Python wheels require Rust on the consumer's machine. See
+[runtime requirements](#compatibility) before bundling.
 
 ## Quick start
 
@@ -161,7 +173,8 @@ share content you intend others to read.
 
 Run shared development commands from the repository root. Use Vite+, the latest
 Node.js LTS and the Bun version declared in the root `packageManager`.
-Full core checks also require Rust and the `wasm32-unknown-unknown` target.
+Full core checks also require Rust, the `wasm32-unknown-unknown` target and
+Binaryen (`wasm-opt`).
 
 ```sh
 git clone https://github.com/Murlors/multimd-table.git

@@ -20,7 +20,7 @@ MultiMarkdown 表格的解析、规范写出和 Markdown 生态适配库。公�
 
 ## 开发与验证
 
-- 使用 Vite+ 统一工具入口，Bun 管理依赖与执行专用脚本；核心开发需要 Rust 及 `wasm32-unknown-unknown` target。Cargo 保持 `--locked`，生成 WASM 由现有脚本管理。
+- 使用 Vite+ 统一工具入口，Bun 管理依赖与执行专用脚本；核心开发需要 Rust、`wasm32-unknown-unknown` target 及 Binaryen（`wasm-opt`）。Cargo 保持 `--locked`，生成 WASM 由现有脚本管理。
 - 常用入口：`vp install`；静态检查 `vp check`；测试 `vp test`；JS 库打包 `vp pack`；Playground 使用 `vp dev`、`vp build`、`vp preview`。完整验收 `vp run verify` 已包含独立消费者检查，也可单独运行 `vp run verify:package`。测试与打包自动准备 WASM；按变更风险选择所需检查。
 - 共享开发工具及包管理器只在根目录声明，JS 宿主依赖、包验收和基准脚本由 `packages/js/` 管理；根目录汇总测试与跨包验收。子包 `prepack` 只执行本包检查，CI 执行全仓库门禁。
 - 跨语言完整模型验证使用 `vp run core:check`；依赖 Go/原生编译环境；Python 包验收见 `packages/python/README.md`，缺少环境时明确报告未覆盖。

@@ -9,10 +9,11 @@ directly with PyO3. Go remains a C ABI integration probe.
 The npm package ships one standalone `core.wasm`. Module import loads and
 initializes it automatically; Node/Bun read the installed file and browsers fetch
 the module-relative URL. Public calls remain synchronous after that asynchronous
-ESM initialization. Release builds strip symbol metadata and use speed-oriented
-optimization. Bridge modules are minified by the same Vite+ pack pipeline as the
-public entries. Caption identifier normalization retains the standard Unicode
-lowercase implementation.
+ESM initialization. Release builds strip symbol metadata, use speed-oriented
+optimization, and post-process the binary with `wasm-opt -O3`. Bridge modules are
+minified by the same Vite+ pack pipeline as the public entries. Caption
+identifier normalization scans UTF-16 directly with an exhaustive Unicode
+lowercase equivalence test.
 
 Browser and Node/Bun call the same WASM build; the Go integration probe
 calls the native build through its C ABI. The Python package calls the Rust API
@@ -21,10 +22,10 @@ host-side utility so JavaScript `origin` references retain object identity.
 
 ## Development and validation
 
-Bun/Node dependencies and Rust with the `wasm32-unknown-unknown` target are
-required. Native cross-language checks additionally need Go with
-cgo/C compiler support. Scripts do not install global tools; Cargo uses the
-checked-in lockfile with `--locked`.
+Bun/Node dependencies, Rust with the `wasm32-unknown-unknown` target and
+Binaryen (`wasm-opt`) are required. Native cross-language checks additionally
+need Go with cgo/C compiler support. Scripts do not install global tools; Cargo
+uses the checked-in lockfile with `--locked`.
 
 ```sh
 # Rust, transport, package tests and production build.
@@ -82,7 +83,7 @@ The relevant entry points are:
 
 | File                                                               | Responsibility                                                                |
 | ------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
-| `src/core.rs`, `src/writer.rs`                                     | Markdown grammar, core model and canonical writing                            |
+| `src/core/`, `src/writer/`                                         | Markdown grammar, core model and canonical writing                            |
 | `src/wire.rs`, `src/json.rs`                                       | Rust-side binary/native JSON transport                                        |
 | `src/lib.rs`                                                       | Operational C ABI and owned input/result/scanner handles                      |
 | `src/profile.rs`                                                   | Borrowed handles used by stage diagnostics; re-exported to preserve ABI paths |

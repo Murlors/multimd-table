@@ -133,8 +133,9 @@ vp run verify:python
 ```
 
 The command prepares the shared WASM core and verifies the frozen compatibility hashes.
-It exports 2,130 parser/writer models and 114 hand-written adapter HTML cases,
-including all 32 option combinations. It builds a wheel and source archive and audits their contents.
+It exports 2,130 parser/writer models (covering all 32 option combinations) and 38 deduplicated
+hand-written adapter HTML cases (including upstream boundary and multi-option interaction cases).
+It builds a wheel and source archive and audits their contents.
 Separate core and adapter consumers verify both wheel and isolated PEP 517 source installations.
 Checks cover complete models, scanner lifecycle, Unicode, host integration and installed types.
 Consumers import the installed package without source-path injection.

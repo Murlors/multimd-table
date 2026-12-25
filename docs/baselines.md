@@ -17,8 +17,11 @@ and the Playground project. `vp -C packages/js test` runs only the JS/transport 
 
 The baseline combines existing hand-written syntax contracts and new generated checks:
 
-- All three adapters render the shared syntax cases and all 32 option combinations
-  against explicit expected HTML. Host-specific behavior has separate tests.
+- All three JS adapters and the Python `markdown-it` adapter render the shared 38
+  hand-written HTML cases (syntax, upstream boundary cases, deduplicated effective
+  option combinations and multi-option interactions) against explicit expected HTML,
+  while frozen core contracts still cover all 32 option combinations. Host-specific
+  behavior has separate tests.
 - `packages/js/test/baseline.test.ts` compares pipe boundaries against an independent, slow
   reference scanner for all 87,381 strings over `a`, `|`, backtick and backslash
   through length 8, plus 3,000 seeded Unicode/whitespace/delimiter-run samples.
@@ -221,8 +224,8 @@ Use Vite+ with the latest Node.js LTS (`vp env default lts`) and the Bun version
 declared in `packageManager`. Vite+ and shared markdown-it versions are declared
 in the root catalog; CI reads the same toolchain version and uses Node.js LTS.
 Run `vp install` once at the repository root. Core development also requires
-Rust and the `wasm32-unknown-unknown` target
-(`rustup target add wasm32-unknown-unknown`).
+Rust, the `wasm32-unknown-unknown` target (`rustup target add wasm32-unknown-unknown`)
+and Binaryen (`wasm-opt`).
 
 | Command                 | Purpose                                                                                 |
 | ----------------------- | --------------------------------------------------------------------------------------- |
@@ -259,7 +262,7 @@ See the [Python development guide](../packages/python/README.md#development).
 CI checks CPython 3.11 and 3.14 on Linux, macOS and Windows; a configured matrix is
 not evidence that every platform has passed locally.
 Python acceptance separates dependency-free core consumers from `markdown-it` extra consumers.
-The adapter uses 114 shared hand-written HTML cases from `packages/js/test/cases.ts`,
+The adapter uses 38 shared hand-written HTML cases from `packages/js/test/cases.ts`,
 plus Python host-boundary, token-map and lifecycle tests. `tooling/export-contracts.ts`
 exports these alongside the frozen core vectors. CI also executes the Notebook and checks its HTML output.
 The Python release workflow validates each exact wheel across CPython 3.11–3.14
