@@ -1,5 +1,7 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, vi } from "vite-plus/test";
 import { loadWasm } from "../src/internal/loader.js";
+import { createRuntime } from "../src/internal/runtime.js";
 
 const emptyModule = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);
 
@@ -7,6 +9,20 @@ test("loads the package file without HTTP or a caller-supplied path", async () =
   const instance = await loadWasm(new URL("../src/internal/core.wasm", import.meta.url));
   expect(instance.exports.mm_parse_compact).toBeTypeOf("function");
   expect(instance.exports.mm_write).toBeTypeOf("function");
+});
+
+test("instantiates from a precompiled WebAssembly.Module for workerd-style runtimes", async () => {
+  const compiled = await WebAssembly.compile(
+    await readFile(new URL("../src/internal/core.wasm", import.meta.url)),
+  );
+  const core = createRuntime(await WebAssembly.instantiate(compiled));
+  const table = core.parseTable("A|B\n-|-\nx||\n^^||", { rowspan: true });
+  expect(table?.sections[1]?.rows[0]?.cells[0]).toMatchObject({
+    colspan: 2,
+    rowspan: 2,
+    value: "x",
+  });
+  expect(core.stringifyTable(table!)).toContain("| x ||");
 });
 
 test("accepts bundler-inlined bytes without fetching a data URL", async () => {

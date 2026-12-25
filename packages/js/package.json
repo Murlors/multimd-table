@@ -40,8 +40,18 @@
     "dist/markdown-it.js",
     "dist/markdown-it.d.ts",
     "dist/types.d.ts",
+    "dist/workerd/core.js",
+    "dist/workerd/writer.js",
+    "dist/workerd/remark.js",
+    "dist/workerd/marked.js",
+    "dist/workerd/markdown-it.js",
     "dist/internal/backend.js",
+    "dist/internal/backend-workerd.mjs",
+    "dist/internal/runtime.js",
     "dist/internal/loader.js",
+    "dist/internal/remark.js",
+    "dist/internal/marked.js",
+    "dist/internal/markdown-it.js",
     "dist/internal/wasm.mjs",
     "dist/internal/wire.mjs",
     "dist/internal/core.wasm",
@@ -52,22 +62,27 @@
   "exports": {
     ".": {
       "types": "./dist/core.d.ts",
+      "workerd": "./dist/workerd/core.js",
       "default": "./dist/core.js"
     },
     "./remark": {
       "types": "./dist/remark.d.ts",
+      "workerd": "./dist/workerd/remark.js",
       "default": "./dist/remark.js"
     },
     "./writer": {
       "types": "./dist/writer.d.ts",
+      "workerd": "./dist/workerd/writer.js",
       "default": "./dist/writer.js"
     },
     "./marked": {
       "types": "./dist/marked.d.ts",
+      "workerd": "./dist/workerd/marked.js",
       "default": "./dist/marked.js"
     },
     "./markdown-it": {
       "types": "./dist/markdown-it.d.ts",
+      "workerd": "./dist/workerd/markdown-it.js",
       "default": "./dist/markdown-it.js"
     }
   },

@@ -188,7 +188,12 @@ import { unified } from "unified";
 import remarkParse from "remark-parse";
 import remarkGfm from "remark-gfm";
 import remarkMultimd, { type RemarkOptions, type MultimdNode } from "multimd-table/remark";
-const options: RemarkOptions = { rowspan: true, multiline: true };
+const options: RemarkOptions = {
+  rowspan: true,
+  multiline: true,
+  parseCells: false,
+  accept: (table, raw) => table.columns.length > 0 && raw.length > 0,
+};
 const tree = unified().use(remarkParse).use(remarkGfm).use(remarkMultimd, options).parse("A|B\\n-|-");
 const table = tree.children.find((node): node is MultimdNode => node.type === "multimdTable");
 const typed: MultimdNode | undefined = table;
@@ -290,14 +295,14 @@ try {
     if (entry.endsWith("/")) {
       assert.match(
         entry,
-        /^package\/(?:dist\/(?:internal\/)?)?$/,
+        /^package\/(?:dist\/(?:(?:internal|workerd)\/)?)?$/,
         `Unexpected archive directory: ${entry}`,
       );
       continue;
     }
     assert.match(
       entry,
-      /^package\/(?:package\.json|README\.md|LICENSE|dist\/(?:[\w-]+\.(?:js|d\.ts)|internal\/[\w-]+\.(?:js|mjs|wasm)))$/,
+      /^package\/(?:package\.json|README\.md|LICENSE|dist\/(?:[\w-]+\.(?:js|d\.ts)|workerd\/[\w-]+\.js|internal\/[\w-]+\.(?:js|mjs|wasm)))$/,
       `Unexpected packaged file: ${entry}`,
     );
     const content = entry.endsWith(".wasm") ? "" : run(["tar", "-xOzf", archive, entry], root);
@@ -324,8 +329,18 @@ try {
     "package/dist/markdown-it.js",
     "package/dist/markdown-it.d.ts",
     "package/dist/types.d.ts",
+    "package/dist/workerd/core.js",
+    "package/dist/workerd/writer.js",
+    "package/dist/workerd/remark.js",
+    "package/dist/workerd/marked.js",
+    "package/dist/workerd/markdown-it.js",
     "package/dist/internal/backend.js",
+    "package/dist/internal/backend-workerd.mjs",
+    "package/dist/internal/runtime.js",
     "package/dist/internal/loader.js",
+    "package/dist/internal/remark.js",
+    "package/dist/internal/marked.js",
+    "package/dist/internal/markdown-it.js",
     "package/dist/internal/wasm.mjs",
     "package/dist/internal/wire.mjs",
     "package/dist/internal/core.wasm",
@@ -455,6 +470,75 @@ console.log(JSON.stringify({ initializationMs, version: process.versions.bun ?? 
       );
       for (const engine of [bun, "node"]) run([engine, "ssr-check.mjs"], directory);
       console.log("[package] externalized Vite SSR: Node and Bun passed");
+      // 验收 workerd 条件导出：保留静态 .wasm 模块导入、不包含动态加载器，并在禁止字节编译下跑通全部入口。
+      await build({
+        configFile: false,
+        root: directory,
+        resolve: { conditions: ["workerd", "worker", "module", "production"] },
+        build: {
+          outDir: join(directory, "workerd"),
+          minify: false,
+          lib: {
+            entry: join(directory, "browser.mjs"),
+            formats: ["es"],
+            fileName: () => "worker.mjs",
+          },
+          rolldownOptions: { external: [/\.wasm$/] },
+        },
+      });
+      const workerBundle = await readFile(join(directory, "workerd/worker.mjs"), "utf8");
+      assert.match(
+        workerBundle,
+        /from\s+["'][^"']*core\.wasm["']/,
+        "workerd bundle must keep static .wasm module import",
+      );
+      assert.ok(
+        !/node:fs\/promises|instantiateStreaming|new URL\([^)]*core\.wasm/.test(workerBundle),
+        "workerd bundle must not pull in dynamic Node/Browser WASM loader",
+      );
+      await writeFile(
+        join(directory, "workerd-hook.mjs"),
+        `export async function resolve(specifier, context, nextResolve) {
+  if (specifier.endsWith(".wasm")) return { url: "workerd-wasm:///core.wasm", shortCircuit: true };
+  return nextResolve(specifier, context);
+}
+export async function load(url, context, nextLoad) {
+  if (url === "workerd-wasm:///core.wasm") {
+    return { format: "module", source: "export default globalThis.__WORKERD_WASM__;", shortCircuit: true };
+  }
+  return nextLoad(url, context);
+}
+`,
+      );
+      await writeFile(
+        join(directory, "workerd-check.mjs"),
+        `import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { register } from "node:module";
+const bytes = await readFile(${JSON.stringify(join(installed, "dist/internal/core.wasm"))});
+globalThis.__WORKERD_WASM__ = await WebAssembly.compile(bytes);
+const instantiate = WebAssembly.instantiate;
+const disallowed = () => { throw new Error("Wasm code generation disallowed by embedder"); };
+WebAssembly.compile = disallowed;
+WebAssembly.compileStreaming = disallowed;
+WebAssembly.instantiateStreaming = disallowed;
+WebAssembly.instantiate = (target, imports) => {
+  if (!(target instanceof WebAssembly.Module)) disallowed();
+  return instantiate.call(WebAssembly, target, imports);
+};
+register(new URL("./workerd-hook.mjs", import.meta.url));
+const { check } = await import("./workerd/worker.mjs");
+const result = check();
+assert.equal(result.mergedCells, true);
+assert.equal(result.writer, true);
+assert.equal(result.hosts, 3);
+console.log("[package] workerd runtime:", JSON.stringify(result));
+`,
+      );
+      run(["node", "workerd-check.mjs"], directory);
+      console.log(
+        "[package] workerd conditional exports: static .wasm bundle and execution passed",
+      );
     }
   }
   const acceptance = join(root, ".performance/package-acceptance");
