@@ -2,8 +2,14 @@ name: Python release
 
 on:
   push:
-    tags: ["python-v*"]
+    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish validated distributions to PyPI"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -26,16 +32,18 @@ jobs:
       - run: rustup target add wasm32-unknown-unknown
       - run: vp run verify
       - run: bun tooling/export-contracts.ts
-      - name: Match release tag to package versions
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Match release tag and package versions
         shell: python
         run: |
-          import os, pathlib, tomllib
+          import json, os, pathlib, tomllib
           package = pathlib.Path("packages/python")
           version = tomllib.loads((package / "pyproject.toml").read_text())["project"]["version"]
           native = tomllib.loads((package / "rust/Cargo.toml").read_text())["package"]["version"]
-          assert native == version
-          assert os.environ["GITHUB_REF_NAME"] == f"python-v{version}"
+          js_version = json.loads(pathlib.Path("packages/js/package.json").read_text())["version"]
+          assert native == version, f"Python native version {native} != {version}"
+          assert js_version == version, f"JS version {js_version} != Python version {version}"
+          if os.environ.get("GITHUB_REF", "").startswith("refs/tags/"):
+            assert os.environ["GITHUB_REF_NAME"] == f"v{version}"
       - uses: actions/upload-artifact@v4
         with:
           name: python-release-contracts
@@ -48,43 +56,111 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.11", "3.12", "3.13", "3.14"]
         platform:
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu }
-          - { os: windows-latest, target: x86_64-pc-windows-msvc }
-          - { os: windows-11-arm, target: aarch64-pc-windows-msvc }
-          - { os: macos-latest, target: aarch64-apple-darwin }
-          - { os: macos-15-intel, target: x86_64-apple-darwin }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, arch: x64 }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, arch: arm64 }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, arch: x64 }
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc, arch: arm64 }
+          - { os: macos-latest, target: aarch64-apple-darwin, arch: arm64 }
+          - { os: macos-15-intel, target: x86_64-apple-darwin, arch: x64 }
     runs-on: ${{ matrix.platform.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - id: py311
+        uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python }}
-          architecture: ${{ startsWith(matrix.platform.target, 'aarch64') && 'arm64' || 'x64' }}
+          python-version: "3.11"
+          architecture: ${{ matrix.platform.arch }}
+      - id: py312
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: ${{ matrix.platform.arch }}
+      - id: py313
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          architecture: ${{ matrix.platform.arch }}
+      - id: py314
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          architecture: ${{ matrix.platform.arch }}
+      - uses: Swatinem/rust-cache@v2
+        if: runner.os != 'Linux'
+        with:
+          workspaces: packages/python/rust -> target
+          key: ${{ matrix.platform.target }}
       - uses: actions/download-artifact@v4
         with:
           name: python-release-contracts
           path: .performance/python
       # 在宿主上创建输出目录，保留 runner 所有权，避免 Linux 容器创建 root 所有的父目录。
       - run: python -c "from pathlib import Path; Path('.performance/python-release/wheels').mkdir(parents=True)"
-      - uses: PyO3/maturin-action@v1
+      - name: Build Linux wheels (CPython 3.11-3.14)
+        if: runner.os == 'Linux'
+        uses: PyO3/maturin-action@v1
         with:
           working-directory: packages/python
           target: ${{ matrix.platform.target }}
           manylinux: "2014"
           args: >-
             --release --locked
-            --interpreter ${{ runner.os == 'Linux' && format('python{0}', matrix.python) || 'python' }}
             --out ../../.performance/python-release/wheels
-      - run: python -m pip install mypy
-      - name: Verify the exact release wheel
+            -i python3.11 -i python3.12 -i python3.13 -i python3.14
+      - name: Normalize host interpreter paths
+        id: py
+        if: runner.os != 'Linux'
+        env:
+          PY_311: ${{ steps.py311.outputs.python-path }}
+          PY_312: ${{ steps.py312.outputs.python-path }}
+          PY_313: ${{ steps.py313.outputs.python-path }}
+          PY_314: ${{ steps.py314.outputs.python-path }}
         shell: bash
-        run: python tooling/check-python.py --wheel .performance/python-release/wheels/*.whl --out .performance/python-release/acceptance
+        run: |
+          python - <<'PY'
+          import os, pathlib
+          with pathlib.Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as handle:
+            for key in ("PY_311", "PY_312", "PY_313", "PY_314"):
+              handle.write(f"{key.lower()}={pathlib.Path(os.environ[key]).as_posix()}\n")
+          PY
+      - name: Build native wheels (CPython 3.11-3.14)
+        if: runner.os != 'Linux'
+        uses: PyO3/maturin-action@v1
+        with:
+          working-directory: packages/python
+          target: ${{ matrix.platform.target }}
+          args: >-
+            --release --locked
+            --out ../../.performance/python-release/wheels
+            -i ${{ steps.py.outputs.py_311 }}
+            -i ${{ steps.py.outputs.py_312 }}
+            -i ${{ steps.py.outputs.py_313 }}
+            -i ${{ steps.py.outputs.py_314 }}
+      - run: python -m pip install mypy
+      - name: Verify all release wheels
+        env:
+          PY_311: ${{ steps.py311.outputs.python-path }}
+          PY_312: ${{ steps.py312.outputs.python-path }}
+          PY_313: ${{ steps.py313.outputs.python-path }}
+          PY_314: ${{ steps.py314.outputs.python-path }}
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os, pathlib, subprocess, sys
+          wheels = pathlib.Path(".performance/python-release/wheels")
+          for tag, key in [("cp311", "PY_311"), ("cp312", "PY_312"), ("cp313", "PY_313"), ("cp314", "PY_314")]:
+            matches = sorted(wheels.glob(f"*-{tag}-*.whl"))
+            assert len(matches) == 1, f"Expected 1 wheel for {tag}, found {matches}"
+            subprocess.run(
+              [sys.executable, "tooling/check-python.py", "--python", os.environ[key],
+               "--wheel", str(matches[0]), "--out", f".performance/python-release/acceptance-{tag}"],
+              check=True,
+            )
+          PY
       - uses: actions/upload-artifact@v4
         with:
-          name: python-wheel-${{ matrix.platform.target }}-${{ matrix.python }}
+          name: python-wheels-${{ matrix.platform.target }}
           path: .performance/python-release/wheels/*.whl
           include-hidden-files: true
           if-no-files-found: error
@@ -97,10 +173,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.14"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/python/rust -> target
+          key: source-linux-x64
       - uses: actions/download-artifact@v4
         with:
           name: python-release-contracts
           path: .performance/python
+      - run: cargo fmt --manifest-path packages/python/rust/Cargo.toml --check
+      - run: cargo clippy --locked --manifest-path packages/python/rust/Cargo.toml --all-targets -- -D warnings
       - run: python -m pip install "maturin>=1.15,<2" mypy nbclient ipykernel
       - run: python tooling/check-python.py
       - shell: bash
@@ -115,7 +197,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/python-v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish)
     needs: [wheels, source]
     runs-on: ubuntu-latest
     environment:
@@ -126,7 +208,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: python-wheel-*
+          pattern: python-wheels-*
           path: dist
           merge-multiple: true
       - uses: actions/download-artifact@v4
@@ -136,6 +218,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.14"
+      - name: Verify complete distribution set
+        shell: python
+        run: |
+          import pathlib
+          dist = pathlib.Path("dist")
+          wheels = sorted(dist.glob("*.whl"))
+          sdists = sorted(dist.glob("*.tar.gz"))
+          assert len(wheels) == 24, f"Expected 24 wheels, found {len(wheels)}: {wheels}"
+          assert len(sdists) == 1, f"Expected 1 sdist, found {len(sdists)}: {sdists}"
       - run: python -m pip install twine
       - run: python -m twine check --strict dist/*
       - uses: pypa/gh-action-pypi-publish@release/v1

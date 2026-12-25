@@ -167,9 +167,8 @@ python tooling/check-notebook.py --out .performance/notebook-acceptance
 The runner uses the current interpreter without registering a global kernel.
 It checks the displayed HTML and saves the executed notebook under the output directory.
 
-CI runs the same acceptance script for CPython 3.11 and 3.14 on Linux, macOS and Windows.
-This matrix validates the version endpoints; it does not produce wheels for every
-intermediate Python version or every architecture.
+Cross-platform wheel, source-archive, and Notebook acceptance runs in the
+**Python release** workflow below (either on release tags or via manual `workflow_dispatch`).
 
 ## Release
 
@@ -177,9 +176,10 @@ The **Python release** workflow builds CPython 3.11–3.14 wheels for Linux
 (manylinux2014), Windows and macOS, each on x86-64 and ARM64: 24 wheels per release.
 Linux and Windows ARM64 builds use native `ubuntu-24.04-arm` and `windows-11-arm` runners.
 Each wheel is installed and tested before upload. A separate job validates source installation and the Notebook.
-Manual workflow runs build and validate artifacts without publishing.
-The `python-v<version>` tag must match both Python package versions and triggers PyPI publishing.
-JavaScript versions and `v*` tags are independent.
+Manual workflow runs build and validate artifacts without publishing unless the
+`publish` input is enabled.
+The `v<version>` tag must match the JavaScript and Python package versions and triggers
+both npm and PyPI publishing.
 
 Configure a PyPI Trusted Publisher for owner `Murlors`, repository `multimd-table`,
 workflow `python-release.yml` and environment `pypi` before the first release.

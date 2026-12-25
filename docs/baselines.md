@@ -106,13 +106,8 @@ memory are not measured by this suite.
 Run on the same quiet machine and runtime versions, alternating baseline/candidate
 order across repeated runs when investigating a regression. Hardware labels do not
 capture load, power mode or thermal throttling; identical metadata alone cannot
-guarantee comparable results. Small differences need replication. No wall-clock
-threshold blocks CI yet.
-
-CI runs the quick profile on Node and Bun and uploads both JSON reports as the
-`performance-<commit>` artifact. Script errors and failed output checks fail the job;
-timing fluctuations do not. Download artifacts from GitHub Actions for inspection,
-and use full local runs for performance decisions. Machine-specific reports and the
+guarantee comparable results. Small differences need replication. Performance
+benchmarks are run locally rather than on CI; machine-specific reports and the
 generated vectors stay under ignored `.performance/`, outside the npm package.
 
 The [Rust shared core](../crates/core/README.md) supplies the default package and
@@ -259,14 +254,13 @@ Python acceptance additionally requires Rust and a CPython build environment wit
 maturin and mypy. `vp run verify:python` prepares the shared WASM core before
 exporting contract vectors; no earlier JS build is required.
 See the [Python development guide](../packages/python/README.md#development).
-CI checks CPython 3.11 and 3.14 on Linux, macOS and Windows; a configured matrix is
-not evidence that every platform has passed locally.
 Python acceptance separates dependency-free core consumers from `markdown-it` extra consumers.
 The adapter uses 38 shared hand-written HTML cases from `packages/js/test/cases.ts`,
 plus Python host-boundary, token-map and lifecycle tests. `tooling/export-contracts.ts`
-exports these alongside the frozen core vectors. CI also executes the Notebook and checks its HTML output.
-The Python release workflow validates each exact wheel across CPython 3.11–3.14
-and six platform targets: x86-64 and ARM64 on Linux, Windows and macOS.
+exports these alongside the frozen core vectors.
+Cross-platform wheel builds, source installation, and Notebook HTML validation run
+in the **Python release** workflow (on `v*` tags or manual `workflow_dispatch`),
+across CPython 3.11–3.14 and six platform targets: x86-64 and ARM64 on Linux, Windows and macOS.
 Linux and Windows ARM64 jobs build and install wheels on native runners.
 See the [Python release guide](../packages/python/README.md#release).
 
