@@ -12,11 +12,22 @@ export interface Result {
   writeError: string | null;
 }
 
+const renderers = new Map<string, InstanceType<typeof MarkdownIt>>();
+
+function rendererFor(options: Settings): InstanceType<typeof MarkdownIt> {
+  const key = `${+options.multiline}${+options.rowspan}${+options.headerless}${+options.multibody}${+options.autolabel}`;
+  let renderer = renderers.get(key);
+  if (!renderer) {
+    renderer = new MarkdownIt({ html: false }).use(multimd, options);
+    renderers.set(key, renderer);
+  }
+  return renderer;
+}
+
 /** 模型只读取开头的表格，预览仍按宿主规则渲染整个文档。 */
 export function evaluate(source: string, options: Settings): Result {
   if (source.length > inputLimit)
     throw new RangeError("This example is too large. Keep the input under 100,000 characters.");
-  const renderer = new MarkdownIt({ html: false }).use(multimd, options);
   const table = parseTable(source, options);
   let written = null,
     writeError = null;
@@ -28,5 +39,5 @@ export function evaluate(source: string, options: Settings): Result {
       writeError = error.message;
     }
   }
-  return { html: renderer.render(source), table, written, writeError };
+  return { html: rendererFor(options).render(source), table, written, writeError };
 }

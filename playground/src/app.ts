@@ -22,6 +22,8 @@ const apply = element<HTMLButtonElement>("apply-written");
 const tabs = [...document.querySelectorAll<HTMLButtonElement>("[role=tab]")];
 let view = "preview";
 let result: Result | null = null;
+let modelText: string | null = null;
+let modelRendered = false;
 let revision = 0;
 let timer: ReturnType<typeof setTimeout>;
 let worker: Worker | null = null;
@@ -55,11 +57,23 @@ function updatePreview(html: string) {
   preview.replaceWith(frame);
   preview = frame;
 }
+function formattedModel(): string {
+  if (!result?.table) return "";
+  modelText ??= JSON.stringify(result.table, null, 2);
+  return modelText;
+}
+function syncModelView() {
+  if (modelRendered || view !== "model") return;
+  model.textContent = formattedModel();
+  modelRendered = true;
+}
 function show(next: Result) {
   pending = false;
   result = next;
+  modelText = null;
+  modelRendered = false;
   updatePreview(next.html);
-  model.textContent = next.table ? JSON.stringify(next.table, null, 2) : "";
+  syncModelView();
   written.textContent = next.written ?? "";
   element("model-empty").hidden = !!next.table;
   element("write-empty").hidden = next.written !== null;
@@ -180,10 +194,7 @@ for (const key of optionKeys) element(key).addEventListener("change", schedule);
 element("copy-source").addEventListener("click", () => copy(source.value, "Markdown copied."));
 copyOutput.addEventListener("click", () => {
   if (!result?.table) return;
-  void copy(
-    view === "model" ? JSON.stringify(result.table, null, 2) : (result.written ?? ""),
-    "Output copied.",
-  );
+  void copy(view === "model" ? formattedModel() : (result.written ?? ""), "Output copied.");
 });
 apply.addEventListener("click", () => {
   if (!result?.table || result.written === null) return;
@@ -209,6 +220,7 @@ function selectTab(tab: HTMLButtonElement) {
     item.tabIndex = selected ? 0 : -1;
     element(item.getAttribute("aria-controls")!).hidden = !selected;
   }
+  syncModelView();
   updateActions();
 }
 for (const tab of tabs) tab.addEventListener("click", () => selectTab(tab));
