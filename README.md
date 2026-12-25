@@ -2,19 +2,54 @@
 
 [![npm version](https://img.shields.io/npm/v/multimd-table?logo=npm)](https://www.npmjs.com/package/multimd-table)
 [![PyPI version](https://img.shields.io/pypi/v/multimd-table?logo=pypi&logoColor=white)](https://pypi.org/project/multimd-table/)
-[![Playground: Try online](https://img.shields.io/badge/%E2%96%B6_Playground-Try_online-6366f1)](https://murlors.github.io/multimd-table/)
+[![Playground: Try online](https://img.shields.io/badge/%E2%96%B6_Playground-Try_online-166e5b)](https://murlors.github.io/multimd-table/)
 
 **Merged cells for your Markdown stack.**
 
-Use MultiMarkdown syntax for row spans, column spans, grouped headers and multiline
-cells. Render tables with your existing Markdown stack, extract structured data,
-or write table data back to Markdown.
+Use MultiMarkdown syntax for row spans, column spans, grouped headers, captions,
+and multiline cells. Shared Rust/WASM and native Python cores with adapters for
+`remark`, `marked`, `markdown-it`, `MDX`, Cloudflare Workers, and `markdown-it-py`.
 
-[Integrations](#integrations) · [API reference](docs/api.md) · [Python guide](packages/python/README.md)
+[Try the Playground](https://murlors.github.io/multimd-table/) · [Integrations](#integrations) · [API reference](docs/api.md) · [Python guide](packages/python/README.md)
 
-The [Python package](packages/python/README.md) provides the same core API
-through a native Rust extension, with an optional `markdown-it-py` adapter and a
-Notebook example.
+## See it in Markdown
+
+`||` extends a cell to the right; `^^` continues the cell above when
+`rowspan: true`. Here is a table with grouped headers and merged row labels:
+
+```text
+[Quarterly sales]
+| Region | Team | Sales ||
+| ^^     | ^^   | Q1 | Q2 |
+| ------ | ---- | -- | -- |
+| North  | A    | 12 | 15 |
+| ^^     | B    |  8 | 10 |
+
+| South  | C    |  9 | 11 |
+| Total         ||| 65 |
+```
+
+With `{ rowspan: true }`:
+
+<table>
+  <caption id="quarterlysales">Quarterly sales</caption>
+  <thead>
+    <tr><th rowspan="2">Region</th><th rowspan="2">Team</th><th colspan="2">Sales</th></tr>
+    <tr><th>Q1</th><th>Q2</th></tr>
+  </thead>
+  <tbody>
+    <tr><td rowspan="2">North</td><td>A</td><td>12</td><td>15</td></tr>
+    <tr><td>B</td><td>8</td><td>10</td></tr>
+  </tbody>
+  <tbody>
+    <tr><td>South</td><td>C</td><td>9</td><td>11</td></tr>
+    <tr><td colspan="3">Total</td><td>65</td></tr>
+  </tbody>
+</table>
+
+The caption labels the table, and the blank line separates its body groups.
+This syntax needs a multimd-table adapter to render in your app; copying it into
+a standard Markdown renderer does not enable merged cells.
 
 ## Install
 
@@ -61,45 +96,6 @@ if (body) {
 
 The core returns structured data. To render a complete Markdown document,
 choose an [integration](#integrations) below.
-
-## See it in Markdown
-
-`||` extends a cell to the right; `^^` continues the cell above when
-`rowspan: true`. Here is a table with grouped headers and merged row labels:
-
-```text
-[Quarterly sales]
-| Region | Team | Sales ||
-| ^^     | ^^   | Q1 | Q2 |
-| ------ | ---- | -- | -- |
-| North  | A    | 12 | 15 |
-| ^^     | B    |  8 | 10 |
-
-| South  | C    |  9 | 11 |
-| Total         ||| 65 |
-```
-
-With `{ rowspan: true }`:
-
-<table>
-  <caption id="quarterlysales">Quarterly sales</caption>
-  <thead>
-    <tr><th rowspan="2">Region</th><th rowspan="2">Team</th><th colspan="2">Sales</th></tr>
-    <tr><th>Q1</th><th>Q2</th></tr>
-  </thead>
-  <tbody>
-    <tr><td rowspan="2">North</td><td>A</td><td>12</td><td>15</td></tr>
-    <tr><td>B</td><td>8</td><td>10</td></tr>
-  </tbody>
-  <tbody>
-    <tr><td>South</td><td>C</td><td>9</td><td>11</td></tr>
-    <tr><td colspan="3">Total</td><td>65</td></tr>
-  </tbody>
-</table>
-
-The caption labels the table, and the blank line separates its body groups.
-This syntax needs a multimd-table adapter to render in your app; copying it into
-a standard Markdown renderer does not enable merged cells.
 
 ## Integrations
 
