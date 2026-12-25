@@ -67,4 +67,4 @@ jobs:
           '
           npm --version
       - name: Publish verified tarball to npm
-        run: npm publish dist/package.tgz --registry https://registry.npmjs.org --access public
+        run: npm publish ./dist/package.tgz --registry https://registry.npmjs.org --access public
