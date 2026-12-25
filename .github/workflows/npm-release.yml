@@ -1,0 +1,70 @@
+name: npm release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: voidzero-dev/setup-vp@v1.21.2
+        with:
+          node-version: lts
+          cache: true
+          run-install: |
+            args: ["--frozen-lockfile"]
+      - run: sudo apt-get update && sudo apt-get install -y binaryen
+      - run: rustup target add wasm32-unknown-unknown
+      - run: cargo fmt --manifest-path crates/core/Cargo.toml --check
+      - run: cargo clippy --locked --manifest-path crates/core/Cargo.toml --all-targets -- -D warnings
+      - run: vp run verify
+      - name: Match release tag to package version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const pkg = JSON.parse(fs.readFileSync("packages/js/package.json", "utf8"));
+            if (process.env.GITHUB_REF_NAME !== `v${pkg.version}`) {
+              throw new Error(`Tag ${process.env.GITHUB_REF_NAME} does not match packages/js/package.json version ${pkg.version}`);
+            }
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-package
+          path: .performance/package-acceptance/package.tgz
+          include-hidden-files: true
+          if-no-files-found: error
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-package
+          path: dist
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Ensure npm supports OIDC trusted publishing
+        run: |
+          node -e '
+            const { execFileSync } = require("node:child_process");
+            const [major, minor, patch] = execFileSync("npm", ["--version"], { encoding: "utf8" }).trim().split(".").map(Number);
+            if (major < 11 || (major === 11 && (minor < 5 || (minor === 5 && patch < 1)))) {
+              execFileSync("npm", ["install", "-g", "npm@latest"], { stdio: "inherit" });
+            }
+          '
+          npm --version
+      - name: Publish verified tarball to npm
+        run: npm publish dist/package.tgz --registry https://registry.npmjs.org --access public
